@@ -1,4 +1,4 @@
-# Task 6B — Hướng dẫn chạy và kiểm thử chat nhóm & quản lý thành viên (PowerShell)
+# Task 6B — Hướng dẫn chạy và kiểm thử chat nhóm & quản lý thành viên
 
 ## A. Chuẩn bị nhánh và môi trường
 
@@ -17,7 +17,7 @@ docker compose up -d db
 docker compose ps
 ```
 
-3. Chạy migration mới của Task 6B (`1793620000000_group-chat-name.js`) bằng quyền quản trị CSDL (nếu chưa chạy):
+3. Chạy migration mới của Task 6B (`1795596039456_group-chat-name.js`) bằng quyền quản trị CSDL (nếu chưa chạy):
 
 ```powershell
 cd backend

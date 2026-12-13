@@ -115,7 +115,7 @@ Yêu cầu: đăng nhập, CSRF, và người gọi phải là **`owner`** của
 
 ## 7. Thay đổi file (Task 6B)
 
-- **Migration:** `backend/database/migrations/1793620000000_group-chat-name.js` (bổ sung cột tên nhóm và ràng buộc thành viên).
+- **Migration:** `backend/database/migrations/1795596039456_group-chat-name.js` (bổ sung cột tên nhóm và ràng buộc thành viên).
 - **Services:** `backend/src/services/groupConversations.js`, cập nhật `conversationPermissions.js` và `directConversations.js`.
 - **Routes:** cập nhật `backend/src/routes/conversations.js` bổ sung các endpoint nhóm và thành viên.
 - **Kiểm thử & Tài liệu:** `backend/tests/group-chat.test.js`, `docs/api/task6b-group-chat.md`, `docs/testing/task6b-run-and-test.md`.
