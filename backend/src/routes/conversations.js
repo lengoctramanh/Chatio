@@ -5,6 +5,7 @@ import { requireAuth, requireCsrf } from '../middleware/auth.js';
 import { requireJsonBody } from '../middleware/sameOrigin.js';
 import { ChatError, badInput } from '../services/chatErrors.js';
 import { authorizeGroupSend } from '../services/conversationPermissions.js';
+import { listConversationMessages } from '../services/messageHistory.js';
 import {
   getMyConversation,
   listMyConversations,
@@ -91,6 +92,23 @@ conversationsRouter.get('/:id', async (req, res) => {
   }
 });
 
+/** GET /api/conversations/:id/messages: lịch sử tin nhắn. */
+
+conversationsRouter.get('/:id/messages', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  try {
+    const result = await listConversationMessages({
+      conversationId: req.params.id,
+      userId: req.user.id,
+      rawLimit: req.query.limit,
+      rawBefore: req.query.before,
+    });
+    return res.json(result);
+  } catch (error) {
+    return respondToChatError(error, req, res, 'list_messages');
+  }
+});
 /** GET /api/conversations/:id/members: xem danh sách thành viên nhóm. */
 conversationsRouter.get('/:id/members', async (req, res) => {
   try {
