@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { writeAudit } from '../lib/audit.js';
 import { sendError } from '../lib/httpError.js';
 import { requireAuth, requireCsrf } from '../middleware/auth.js';
@@ -18,6 +18,7 @@ import {
   removeGroupMember,
 } from '../services/groupConversations.js';
 import { sendTextMessage } from '../services/messageService.js';
+import { emitMessageCreated, kickUserFromConversationRoom } from '../realtime/socketServer.js';
 
 export const conversationsRouter = Router();
 conversationsRouter.use(requireAuth);
@@ -37,7 +38,7 @@ const respondToChatError = async (error, req, res, action) => {
     return sendError(res, error.status, error.code, error.message);
   }
   console.error(`Conversation error [${action}]`);
-  return sendError(res, 500, 'INTERNAL_ERROR', 'Không thể hoàn tất yêu cầu');
+  return sendError(res, 500, 'INTERNAL_ERROR', 'KhÃ´ng thá»ƒ hoÃ n táº¥t yÃªu cáº§u');
 };
 
 /** POST /api/conversations/direct, body {peerUserId}. */
@@ -73,7 +74,7 @@ conversationsRouter.post('/groups', requireCsrf, requireJsonBody, async (req, re
   }
 });
 
-/** GET /api/conversations: danh sách chat riêng và nhóm mình còn là thành viên. */
+/** GET /api/conversations: danh sÃ¡ch chat riÃªng vÃ  nhÃ³m mÃ¬nh cÃ²n lÃ  thÃ nh viÃªn. */
 conversationsRouter.get('/', async (req, res) => {
   try {
     return res.json({ conversations: await listMyConversations(req.user.id) });
@@ -82,7 +83,7 @@ conversationsRouter.get('/', async (req, res) => {
   }
 });
 
-/** GET /api/conversations/:id: metadata hội thoại (riêng hoặc nhóm). */
+/** GET /api/conversations/:id: metadata há»™i thoáº¡i (riÃªng hoáº·c nhÃ³m). */
 conversationsRouter.get('/:id', async (req, res) => {
   try {
     const conversation = await getMyConversation(req.user.id, req.params.id);
@@ -92,7 +93,7 @@ conversationsRouter.get('/:id', async (req, res) => {
   }
 });
 
-/** GET /api/conversations/:id/messages: lịch sử tin nhắn. */
+/** GET /api/conversations/:id/messages: lá»‹ch sá»­ tin nháº¯n. */
 
 conversationsRouter.get('/:id/messages', async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -109,7 +110,7 @@ conversationsRouter.get('/:id/messages', async (req, res) => {
     return respondToChatError(error, req, res, 'list_messages');
   }
 });
-/** GET /api/conversations/:id/members: xem danh sách thành viên nhóm. */
+/** GET /api/conversations/:id/members: xem danh sÃ¡ch thÃ nh viÃªn nhÃ³m. */
 conversationsRouter.get('/:id/members', async (req, res) => {
   try {
     const result = await listGroupMembers(req.user.id, req.params.id);
@@ -119,7 +120,7 @@ conversationsRouter.get('/:id/members', async (req, res) => {
   }
 });
 
-/** POST /api/conversations/:id/members, body { userId }: chủ nhóm thêm thành viên. */
+/** POST /api/conversations/:id/members, body { userId }: chá»§ nhÃ³m thÃªm thÃ nh viÃªn. */
 conversationsRouter.post('/:id/members', requireCsrf, requireJsonBody, async (req, res) => {
   try {
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
@@ -132,10 +133,11 @@ conversationsRouter.post('/:id/members', requireCsrf, requireJsonBody, async (re
   }
 });
 
-/** DELETE /api/conversations/:id/members/:userId: chủ nhóm xóa thành viên (cập nhật left_at). */
+/** DELETE /api/conversations/:id/members/:userId: chá»§ nhÃ³m xÃ³a thÃ nh viÃªn (cáº­p nháº­t left_at). */
 conversationsRouter.delete('/:id/members/:userId', requireCsrf, async (req, res) => {
   try {
     const result = await removeGroupMember(req.user.id, req.params.id, req.params.userId, req.ip);
+    await kickUserFromConversationRoom(req.app, req.params.id, req.params.userId);
     return res.json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'remove_group_member');
@@ -147,7 +149,7 @@ conversationsRouter.post('/:id/messages', requireCsrf, requireJsonBody, async (r
   try {
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw badInput();
     if (req.body.conversationId !== undefined && req.body.conversationId !== req.params.id) {
-      throw badInput('conversationId không trùng với ID trên đường dẫn');
+      throw badInput('conversationId khÃ´ng trÃ¹ng vá»›i ID trÃªn Ä‘Æ°á»ng dáº«n');
     }
     const result = await sendTextMessage({
       senderId: req.user.id,
@@ -156,8 +158,12 @@ conversationsRouter.post('/:id/messages', requireCsrf, requireJsonBody, async (r
       bodyText: req.body.bodyText,
       authorizeGroupSend,
     });
+    if (result?.created && result?.message) {
+      emitMessageCreated(req.app, result.message);
+    }
     return res.status(result.created ? 201 : 200).json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'send_text');
   }
 });
+
