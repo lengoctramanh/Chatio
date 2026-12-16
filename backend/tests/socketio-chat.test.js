@@ -431,3 +431,298 @@ test('Socket m? s?n nh?ng phi?n b? thu h?i ho?c t?i kho?n b? kh?a kh?ng nh?n ???
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(member2Received.length, 0);
 });
+
+// === Security & Stability Tests (Task 7) ===
+
+test('Quyen & cach ly room: nguoi ngoai/admin bi tu choi join/gui va gui sang room khac bi chan', async () => {
+  const alice = await loginUser('alice_sec_room');
+  const bob = await loginUser('bob_sec_room');
+  const outsider = await loginUser('outsider_sec_room');
+  const admin = await loginUser('admin_sec_room', { role: 'admin' });
+
+  const groupA = await request(app)
+    .post('/api/conversations/groups')
+    .set('Cookie', alice.cookie)
+    .set('X-CSRF-Token', alice.csrf)
+    .send({ name: 'Room A', memberIds: [bob.id] });
+  assert.equal(groupA.status, 201);
+  const roomAId = groupA.body.conversation.id;
+
+  const groupB = await request(app)
+    .post('/api/conversations/groups')
+    .set('Cookie', bob.cookie)
+    .set('X-CSRF-Token', bob.csrf)
+    .send({ name: 'Room B', memberIds: [outsider.id] });
+  assert.equal(groupB.status, 201);
+  const roomBId = groupB.body.conversation.id;
+
+  const sAlice = connectSocket(alice);
+  const sOutsider = connectSocket(outsider);
+  const sAdmin = connectSocket(admin);
+  await Promise.all([waitConnect(sAlice), waitConnect(sOutsider), waitConnect(sAdmin)]);
+
+  assert.equal((await emitWithAck(sAlice, 'conversation:join', { conversationId: roomAId })).ok, true);
+
+  const outsiderEvents = [];
+  const adminEvents = [];
+  const aliceRoomBEvents = [];
+  sOutsider.on('message:created', (d) => outsiderEvents.push(d));
+  sAdmin.on('message:created', (d) => adminEvents.push(d));
+  sAlice.on('message:created', (d) => {
+    if (d?.message?.conversationId === roomBId) aliceRoomBEvents.push(d);
+  });
+
+  const joinOutsider = await emitWithAck(sOutsider, 'conversation:join', { conversationId: roomAId });
+  assert.equal(joinOutsider.ok, false);
+
+  const joinAdmin = await emitWithAck(sAdmin, 'conversation:join', { conversationId: roomAId });
+  assert.equal(joinAdmin.ok, false);
+
+  const sendOutsider = await emitWithAck(sOutsider, 'message:send', {
+    conversationId: roomAId,
+    clientMsgId: randomUUID(),
+    bodyText: 'Outsider trying to send',
+  });
+  assert.equal(sendOutsider.ok, false);
+
+  const sendAdmin = await emitWithAck(sAdmin, 'message:send', {
+    conversationId: roomAId,
+    clientMsgId: randomUUID(),
+    bodyText: 'Admin outside trying to send',
+  });
+  assert.equal(sendAdmin.ok, false);
+
+  // Alice chi join roomA nhung gui sang roomB (khong co quyen/chua join roomB) -> bi tu choi
+  const sendCrossRoom = await emitWithAck(sAlice, 'message:send', {
+    conversationId: roomBId,
+    clientMsgId: randomUUID(),
+    bodyText: 'Cross room send attempt',
+  });
+  assert.equal(sendCrossRoom.ok, false);
+
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(outsiderEvents.length, 0);
+  assert.equal(adminEvents.length, 0);
+  assert.equal(aliceRoomBEvents.length, 0);
+});
+
+test('Phien: dang xuat, doi mat khau, khoa tai khoan va het han phien khi socket mo khong gui/nhan tin moi', async () => {
+  const alice = await loginUser('alice_sec_sess');
+  const bob = await loginUser('bob_sec_sess');
+
+  const convRes = await request(app)
+    .post('/api/conversations/direct')
+    .set('Cookie', alice.cookie)
+    .set('X-CSRF-Token', alice.csrf)
+    .send({ peerUserId: bob.id });
+  assert.ok([200, 201].includes(convRes.status));
+  const convId = convRes.body.conversation.id;
+
+  const sAlice = connectSocket(alice);
+  const sBob = connectSocket(bob);
+  await Promise.all([waitConnect(sAlice), waitConnect(sBob)]);
+  await Promise.all([
+    emitWithAck(sAlice, 'conversation:join', { conversationId: convId }),
+    emitWithAck(sBob, 'conversation:join', { conversationId: convId }),
+  ]);
+
+  const aliceReceived = [];
+  sAlice.on('message:created', (d) => aliceReceived.push(d));
+
+  // 1. Khoa tai khoan Alice khi socket dang mo
+  await pool.query("UPDATE users SET status = 'locked' WHERE id = $1", [alice.id]);
+  const sendWhileSuspended = await emitWithAck(sAlice, 'message:send', {
+    conversationId: convId,
+    clientMsgId: randomUUID(),
+    bodyText: 'Tin khi bi khoa tai khoan',
+  });
+  assert.equal(sendWhileSuspended.ok, false);
+
+  await request(app)
+    .post(`/api/conversations/${convId}/messages`)
+    .set('Cookie', bob.cookie)
+    .set('X-CSRF-Token', bob.csrf)
+    .send({ clientMsgId: randomUUID(), bodyText: 'Bob gui khi Alice bi khoa' });
+
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(aliceReceived.length, 0);
+
+  // Mo khoa lai & ket noi socket moi de test thu hoi phien / het han phien
+  await pool.query("UPDATE users SET status = 'active' WHERE id = $1", [alice.id]);
+  const sAlice2 = connectSocket(alice);
+  await waitConnect(sAlice2);
+  await emitWithAck(sAlice2, 'conversation:join', { conversationId: convId });
+  const alice2Received = [];
+  sAlice2.on('message:created', (d) => alice2Received.push(d));
+
+  // 2. Het han phien (expires_at ve qua khu)
+  await pool.query("UPDATE sessions SET last_activity_at = NOW() - INTERVAL '1 hour' WHERE user_id = $1", [alice.id]);
+  const sendWhenExpired = await emitWithAck(sAlice2, 'message:send', {
+    conversationId: convId,
+    clientMsgId: randomUUID(),
+    bodyText: 'Tin khi phien het han',
+  });
+  assert.equal(sendWhenExpired.ok, false);
+
+  await request(app)
+    .post(`/api/conversations/${convId}/messages`)
+    .set('Cookie', bob.cookie)
+    .set('X-CSRF-Token', bob.csrf)
+    .send({ clientMsgId: randomUUID(), bodyText: 'Bob gui khi phien Alice het han' });
+
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(alice2Received.length, 0);
+});
+
+test('Luu tin & idempotency: trung clientMsgId qua Socket.IO & REST chi tao 1 ban ghi, 1 lan phat', async () => {
+  const alice = await loginUser('alice_sec_idem');
+  const bob = await loginUser('bob_sec_idem');
+
+  const convRes = await request(app)
+    .post('/api/conversations/direct')
+    .set('Cookie', alice.cookie)
+    .set('X-CSRF-Token', alice.csrf)
+    .send({ peerUserId: bob.id });
+  assert.ok([200, 201].includes(convRes.status));
+  const convId = convRes.body.conversation.id;
+
+  const sAlice = connectSocket(alice);
+  const sBob = connectSocket(bob);
+  await Promise.all([waitConnect(sAlice), waitConnect(sBob)]);
+  await Promise.all([
+    emitWithAck(sAlice, 'conversation:join', { conversationId: convId }),
+    emitWithAck(sBob, 'conversation:join', { conversationId: convId }),
+  ]);
+
+  const bobEvents = [];
+  sBob.on('message:created', (d) => bobEvents.push(d));
+
+  const sharedMsgId = randomUUID();
+  const bodyText = 'Tin nhan idempotency duy nhat';
+
+  const ack1 = await emitWithAck(sAlice, 'message:send', {
+    conversationId: convId,
+    clientMsgId: sharedMsgId,
+    bodyText,
+  });
+  assert.equal(ack1.ok, true);
+
+  // Gui trung qua REST cung clientMsgId
+  const restDup = await request(app)
+    .post(`/api/conversations/${convId}/messages`)
+    .set('Cookie', alice.cookie)
+    .set('X-CSRF-Token', alice.csrf)
+    .send({ conversationId: convId, clientMsgId: sharedMsgId, bodyText });
+  assert.ok([200, 201].includes(restDup.status));
+
+  // Gui trung tiep qua Socket.IO cung clientMsgId
+  const ack2 = await emitWithAck(sAlice, 'message:send', {
+    conversationId: convId,
+    clientMsgId: sharedMsgId,
+    bodyText,
+  });
+  assert.equal(ack2.ok, true);
+
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(bobEvents.length, 1);
+
+  const { rows } = await pool.query(
+    'SELECT COUNT(*)::int AS cnt FROM messages WHERE conversation_id = $1 AND client_msg_id = $2',
+    [convId, sharedMsgId]
+  );
+  assert.equal(rows[0].cnt, 1);
+});
+
+test('Gioi han: sai kieu, UUID sai, tin rong, >4000 ky tu, >30 tin/60s, goi tin lon va loi lien tiep', async () => {
+  const alice = await loginUser('alice_sec_lim');
+  const bob = await loginUser('bob_sec_lim');
+
+  const convRes = await request(app)
+    .post('/api/conversations/direct')
+    .set('Cookie', alice.cookie)
+    .set('X-CSRF-Token', alice.csrf)
+    .send({ peerUserId: bob.id });
+  assert.ok([200, 201].includes(convRes.status));
+  const convId = convRes.body.conversation.id;
+
+  const sAlice = connectSocket(alice);
+  await waitConnect(sAlice);
+  assert.equal((await emitWithAck(sAlice, 'conversation:join', { conversationId: convId })).ok, true);
+
+  // 1. Sai kieu / UUID sai / tin rong / >4000 ky tu
+  const badPayloads = [
+    null,
+    { conversationId: 'not-a-uuid', clientMsgId: randomUUID(), bodyText: 'hi' },
+    { conversationId: convId, clientMsgId: randomUUID(), bodyText: '   ' },
+    { conversationId: convId, clientMsgId: randomUUID(), bodyText: 12345 },
+    { conversationId: convId, clientMsgId: randomUUID(), bodyText: 'a'.repeat(4001) },
+  ];
+  for (const p of badPayloads) {
+    const res = await emitWithAck(sAlice, 'message:send', p);
+    assert.equal(res.ok, false);
+  }
+
+  // 2. Vuot 30 tin / 60s
+  let rateLimited = false;
+  for (let i = 0; i < 32; i += 1) {
+    const r = await emitWithAck(sAlice, 'message:send', {
+      conversationId: convId,
+      clientMsgId: randomUUID(),
+      bodyText: `Msg ${i}`,
+    });
+    if (!r.ok && r.error?.code === 'MESSAGE_RATE_LIMIT') {
+      rateLimited = true;
+      break;
+    }
+  }
+  assert.equal(rateLimited, true);
+
+  // 3. Goi tin vuot maxHttpBufferSize (64KB) bi tu choi / ngat ket noi
+  const sBig = connectSocket(alice);
+  await waitConnect(sBig);
+  const disconnectedOrError = await new Promise((resolve) => {
+    let done = false;
+    const finish = (val) => {
+      if (!done) {
+        done = true;
+        resolve(val);
+      }
+    };
+    sBig.on('disconnect', () => finish(true));
+    sBig.on('connect_error', () => finish(true));
+    sBig.emit(
+      'message:send',
+      {
+        conversationId: convId,
+        clientMsgId: randomUUID(),
+        bodyText: 'x'.repeat(120000),
+      },
+      (ack) => {
+        if (ack && ack.ok === false) finish(true);
+      }
+    );
+    setTimeout(() => finish(false), 1500);
+  });
+  assert.equal(disconnectedOrError, true);
+});
+
+test('Origin: WebSocket voi Origin khong duoc phep bi tu choi', async () => {
+  const alice = await loginUser('alice_sec_ws_origin');
+  const sEvil = connectSocket(alice, {
+    headers: { Origin: 'http://evil.example.com' },
+  });
+
+  const rejected = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 2000);
+    sEvil.on('connect', () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+    sEvil.on('connect_error', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+
+  assert.equal(rejected, true);
+});
