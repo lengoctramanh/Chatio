@@ -4,7 +4,6 @@ import http from 'node:http';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { io as createSocketClient } from 'socket.io-client';
 import request from 'supertest';
-import { attachSocketServer } from '../src/realtime/socketServer.js';
 import {
   app,
   pool,
@@ -18,8 +17,13 @@ let server;
 let baseUrl;
 const openSockets = [];
 
+let attachSocketServer;
+
 beforeEach(async () => {
   await resetDatabase();
+  if (!attachSocketServer) {
+    ({ attachSocketServer } = await import('../src/realtime/socketServer.js'));
+  }
   server = http.createServer(app);
   attachSocketServer(server, app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -28,13 +32,24 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  const seen = new Set();
   while (openSockets.length > 0) {
     const s = openSockets.pop();
-    if (s.connected) s.disconnect();
-    else s.close();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    try {
+      s.removeAllListeners();
+      s.disconnect();
+      s.close();
+    } catch {}
   }
   if (server) {
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+    });
     server = null;
   }
 });
@@ -376,7 +391,6 @@ test('Socket m? s?n nh?ng phi?n b? thu h?i ho?c t?i kho?n b? kh?a kh?ng nh?n ???
   const sOwner = connectSocket(owner);
   const sMember1 = connectSocket(member1);
   const sMember2 = connectSocket(member2);
-  openSockets.push(sOwner, sMember1, sMember2);
   await Promise.all([waitConnect(sOwner), waitConnect(sMember1), waitConnect(sMember2)]);
   await Promise.all([
     emitWithAck(sOwner, 'conversation:join', { conversationId: groupId }),
