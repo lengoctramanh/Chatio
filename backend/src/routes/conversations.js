@@ -137,7 +137,11 @@ conversationsRouter.post('/:id/members', requireCsrf, requireJsonBody, async (re
 conversationsRouter.delete('/:id/members/:userId', requireCsrf, async (req, res) => {
   try {
     const result = await removeGroupMember(req.user.id, req.params.id, req.params.userId, req.ip);
-    await kickUserFromConversationRoom(req.app, req.params.id, req.params.userId);
+    try {
+      await kickUserFromConversationRoom(req.app, req.params.id, req.params.userId);
+    } catch (kickErr) {
+      console.error('Failed to kick user from conversation room after commit:', kickErr);
+    }
     return res.json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'remove_group_member');

@@ -39,7 +39,7 @@ const isAllowedOrigin = (req) => {
 
 const verifySocketSession = async (socket) => {
   const cookies = parseCookies(socket.request?.headers?.cookie || '');
-  const token = cookies[config.session.cookieName] ?? socket.handshake?.auth?.sessionToken;
+  const token = cookies[config.session.cookieName];
   const session = await findActiveSession(token);
   if (!session) {
     throw new ChatError(401, 'UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
@@ -62,10 +62,44 @@ const formatSocketError = (error) => {
   return { code: 'INTERNAL_ERROR', message: 'Không thể hoàn tất yêu cầu', status: 500 };
 };
 
-export const emitMessageCreated = (target, message) => {
+export const disconnectRevokedUserSockets = async (target, userId) => {
+  const io = target?.get ? target.get('io') : target;
+  if (!io || !userId) return;
+  const sockets = await io.in(userRoom(userId)).fetchSockets();
+  for (const s of sockets) {
+    s.disconnect(true);
+  }
+};
+
+export const emitMessageCreated = async (target, message) => {
   const io = target?.get ? target.get('io') : target;
   if (!io || !message?.conversationId) return;
-  io.to(conversationRoom(message.conversationId)).emit('message:created', { message });
+  const room = conversationRoom(message.conversationId);
+  const sockets = await io.in(room).fetchSockets();
+  const payload = { message };
+
+  for (const s of sockets) {
+    const rawCookieHeader = s.handshake?.headers?.cookie || s.request?.headers?.cookie || '';
+    const cookies = parseCookies(rawCookieHeader);
+    const token = cookies[config.session.cookieName];
+    const session = token ? await findActiveSession(token) : null;
+
+    if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
+      s.leave(room);
+      s.disconnect(true);
+      continue;
+    }
+
+    s.data.user = session.user;
+    s.data.sessionId = session.sessionId;
+
+    try {
+      await assertCanViewConversation(pool, message.conversationId, session.user.id);
+      s.emit('message:created', payload);
+    } catch {
+      s.leave(room);
+    }
+  }
 };
 
 export const kickUserFromConversationRoom = async (target, conversationId, userId) => {
@@ -166,7 +200,7 @@ export const attachSocketServer = (httpServer, app = null) => {
         });
 
         if (result.created) {
-          emitMessageCreated(io, result.message);
+          await emitMessageCreated(io, result.message);
         }
 
         if (typeof ack === 'function') {

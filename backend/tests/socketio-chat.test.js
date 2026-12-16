@@ -359,3 +359,75 @@ test('Xóa thành viên khỏi nhóm hoặc thu hồi phiên ngăn nhận/gửi 
   const bodies = (historyRes.body.messages || []).map((m) => m.bodyText);
   assert.ok(bodies.includes('Tin nhắn sau khi Bob bị xóa'));
 });
+
+test('Socket m? s?n nh?ng phi?n b? thu h?i ho?c t?i kho?n b? kh?a kh?ng nh?n ???c tin m?i; x?a th?nh vi?n ??ng th?i kh?ng l?t tin', async () => {
+  const owner = await loginUser('owner_rt_guard');
+  const member1 = await loginUser('member1_rt_guard');
+  const member2 = await loginUser('member2_rt_guard');
+
+  const groupRes = await request(app)
+    .post('/api/conversations/groups')
+    .set('Cookie', owner.cookie)
+    .set('X-CSRF-Token', owner.csrf)
+    .send({ name: 'Guard Group', memberIds: [member1.id, member2.id] });
+  assert.equal(groupRes.status, 201);
+  const groupId = groupRes.body.conversation.id;
+
+  const sOwner = connectSocket(owner);
+  const sMember1 = connectSocket(member1);
+  const sMember2 = connectSocket(member2);
+  openSockets.push(sOwner, sMember1, sMember2);
+  await Promise.all([waitConnect(sOwner), waitConnect(sMember1), waitConnect(sMember2)]);
+  await Promise.all([
+    emitWithAck(sOwner, 'conversation:join', { conversationId: groupId }),
+    emitWithAck(sMember1, 'conversation:join', { conversationId: groupId }),
+    emitWithAck(sMember2, 'conversation:join', { conversationId: groupId }),
+  ]);
+
+  const member1Received = [];
+  const member2Received = [];
+  sMember1.on('message:created', (d) => member1Received.push(d));
+  sMember2.on('message:created', (d) => member2Received.push(d));
+
+  // Member 1 ??ng xu?t (thu h?i phi?n) nh?ng socket c? ch?a t? ??ng v? kh?ng g?i s? ki?n n?o
+  const logoutRes = await request(app)
+    .post('/api/auth/logout')
+    .set('Cookie', member1.cookie)
+    .set('X-CSRF-Token', member1.csrf);
+  assert.equal(logoutRes.status, 204);
+
+  const sendAfterRevoke = await request(app)
+    .post(`/api/conversations/${groupId}/messages`)
+    .set('Cookie', owner.cookie)
+    .set('X-CSRF-Token', owner.csrf)
+    .send({ clientMsgId: randomUUID(), bodyText: 'Tin sau khi member1 thu h?i phi?n' });
+  assert.equal(sendAfterRevoke.status, 201);
+
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(member1Received.length, 0);
+
+  // X?a member2 ??ng th?i v?i g?i tin m?i -> sau khi x?a th?nh c?ng, member2 kh?ng nh?n tin m?i sau m?c x?a
+  const [kickRes] = await Promise.all([
+    request(app)
+      .delete(`/api/conversations/${groupId}/members/${member2.id}`)
+      .set('Cookie', owner.cookie)
+      .set('X-CSRF-Token', owner.csrf),
+    request(app)
+      .post(`/api/conversations/${groupId}/messages`)
+      .set('Cookie', owner.cookie)
+      .set('X-CSRF-Token', owner.csrf)
+      .send({ clientMsgId: randomUUID(), bodyText: 'Tin g?i ??ng th?i l?c x?a member2' }),
+  ]);
+  assert.equal(kickRes.status, 200);
+
+  member2Received.length = 0;
+  const afterConcurrentKick = await request(app)
+    .post(`/api/conversations/${groupId}/messages`)
+    .set('Cookie', owner.cookie)
+    .set('X-CSRF-Token', owner.csrf)
+    .send({ clientMsgId: randomUUID(), bodyText: 'Tin g?i sau khi x?a member2 ho?n t?t' });
+  assert.equal(afterConcurrentKick.status, 201);
+
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(member2Received.length, 0);
+});
