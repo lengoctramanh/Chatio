@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { writeAudit } from '../lib/audit.js';
 import { sendError } from '../lib/httpError.js';
 import { requireAuth, requireCsrf } from '../middleware/auth.js';
@@ -18,6 +18,7 @@ import {
   removeGroupMember,
 } from '../services/groupConversations.js';
 import { sendTextMessage } from '../services/messageService.js';
+import { emitMessageCreated, kickUserFromConversationRoom } from '../realtime/socketServer.js';
 
 export const conversationsRouter = Router();
 conversationsRouter.use(requireAuth);
@@ -136,6 +137,11 @@ conversationsRouter.post('/:id/members', requireCsrf, requireJsonBody, async (re
 conversationsRouter.delete('/:id/members/:userId', requireCsrf, async (req, res) => {
   try {
     const result = await removeGroupMember(req.user.id, req.params.id, req.params.userId, req.ip);
+    try {
+      await kickUserFromConversationRoom(req.app, req.params.id, req.params.userId);
+    } catch (kickErr) {
+      console.error('Failed to kick user from conversation room after commit:', kickErr);
+    }
     return res.json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'remove_group_member');
@@ -156,6 +162,11 @@ conversationsRouter.post('/:id/messages', requireCsrf, requireJsonBody, async (r
       bodyText: req.body.bodyText,
       authorizeGroupSend,
     });
+    if (result?.created && result?.message) {
+      Promise.resolve(emitMessageCreated(req.app, result.message)).catch((emitErr) => {
+        console.error('[REST send message] realtime emit failed after save:', emitErr);
+      });
+    }
     return res.status(result.created ? 201 : 200).json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'send_text');
