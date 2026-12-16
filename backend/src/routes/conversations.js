@@ -172,4 +172,3 @@ conversationsRouter.post('/:id/messages', requireCsrf, requireJsonBody, async (r
     return respondToChatError(error, req, res, 'send_text');
   }
 });
-
