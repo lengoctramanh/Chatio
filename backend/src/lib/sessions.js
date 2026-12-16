@@ -61,6 +61,37 @@ export const findActiveSession = async (token) => {
   };
 };
 
+
+export const getActiveSessionWithoutTouch = async (token) => {
+  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return null;
+
+  const { rows } = await pool.query(
+    `SELECT s.id AS session_id, u.id, u.username, u.global_role,
+            u.status, u.must_change_password
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1
+        AND s.revoked_at IS NULL
+        AND s.expires_at > now()
+        AND s.last_activity_at > now() - make_interval(mins => $2)
+        AND u.status = 'active'`,
+    [hashToken(token), config.session.idleMinutes]
+  );
+  if (rows.length === 0) return null;
+
+  const row = rows[0];
+  return {
+    sessionId: row.session_id,
+    user: {
+      id: row.id,
+      username: row.username,
+      role: row.global_role,
+      status: row.status,
+      mustChangePassword: row.must_change_password,
+    },
+  };
+};
+
 export const revokeSession = (sessionId, db = pool) =>
   db.query(
     `UPDATE sessions SET revoked_at = now()

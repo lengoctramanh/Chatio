@@ -1,7 +1,7 @@
 ﻿import { Server } from 'socket.io';
 import { config } from '../config.js';
 import { writeAudit } from '../lib/audit.js';
-import { findActiveSession } from '../lib/sessions.js';
+import { findActiveSession, getActiveSessionWithoutTouch } from '../lib/sessions.js';
 import { pool } from '../db/pool.js';
 import { ChatError, badInput, requireUuid } from '../services/chatErrors.js';
 import { authorizeGroupSend, assertCanViewConversation } from '../services/conversationPermissions.js';
@@ -72,33 +72,39 @@ export const disconnectRevokedUserSockets = async (target, userId) => {
 };
 
 export const emitMessageCreated = async (target, message) => {
-  const io = target?.get ? target.get('io') : target;
-  if (!io || !message?.conversationId) return;
-  const room = conversationRoom(message.conversationId);
-  const sockets = await io.in(room).fetchSockets();
-  const payload = { message };
+  try {
+    const io = target?.get ? target.get('io') : target;
+    if (!io || !message?.conversationId) return;
+    const room = conversationRoom(message.conversationId);
+    const sockets = await io.in(room).fetchSockets();
+    const payload = { message };
 
-  for (const s of sockets) {
-    const rawCookieHeader = s.handshake?.headers?.cookie || s.request?.headers?.cookie || '';
-    const cookies = parseCookies(rawCookieHeader);
-    const token = cookies[config.session.cookieName];
-    const session = token ? await findActiveSession(token) : null;
+    for (const s of sockets) {
+      try {
+        const rawCookieHeader = s.handshake?.headers?.cookie || s.request?.headers?.cookie || '';
+        const cookies = parseCookies(rawCookieHeader);
+        const token = cookies[config.session.cookieName];
+        const session = token ? await getActiveSessionWithoutTouch(token) : null;
 
-    if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
-      s.leave(room);
-      s.disconnect(true);
-      continue;
+        if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
+          s.leave(room);
+          s.disconnect(true);
+          continue;
+        }
+
+        s.data.user = session.user;
+        s.data.sessionId = session.sessionId;
+
+        await assertCanViewConversation(pool, message.conversationId, session.user.id);
+        s.emit('message:created', payload);
+      } catch {
+        try {
+          s.leave(room);
+        } catch {}
+      }
     }
-
-    s.data.user = session.user;
-    s.data.sessionId = session.sessionId;
-
-    try {
-      await assertCanViewConversation(pool, message.conversationId, session.user.id);
-      s.emit('message:created', payload);
-    } catch {
-      s.leave(room);
-    }
+  } catch (err) {
+    console.error('[emitMessageCreated] failed:', err);
   }
 };
 
@@ -115,6 +121,7 @@ export const kickUserFromConversationRoom = async (target, conversationId, userI
 
 export const attachSocketServer = (httpServer, app = null) => {
   const io = new Server(httpServer, {
+    maxHttpBufferSize: 64 * 1024,
     path: '/socket.io',
     cors: {
       origin: (origin, callback) => {
@@ -200,7 +207,11 @@ export const attachSocketServer = (httpServer, app = null) => {
         });
 
         if (result.created) {
-          await emitMessageCreated(io, result.message);
+          try {
+            await emitMessageCreated(io, result.message);
+          } catch (emitErr) {
+            console.error('[socket message:send] realtime emit failed after save:', emitErr);
+          }
         }
 
         if (typeof ack === 'function') {

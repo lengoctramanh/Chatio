@@ -310,23 +310,27 @@ test('Từ chối Origin không hợp lệ, chưa đăng nhập, tài khoản kh
   assert.equal(outsiderReceived.length, 0);
 });
 
-test('Xóa thành viên khỏi nhóm hoặc thu hồi phiên ngăn nhận/gửi tin mới; reconnect tải tin bị lỡ qua REST', async () => {
+test('X?a th?nh vi?n kh?i nh?m ng?n nh?n/g?i tin m?i; ng??i c?n quy?n g?i 201 khi ng??i nh?n offline v? reconnect t?i tin b? l? qua REST', async () => {
   const alice = await loginUser('alice_kick');
   const bob = await loginUser('bob_kick');
+  const charlie = await loginUser('charlie_catchup');
 
   const groupRes = await request(app)
     .post('/api/conversations/groups')
     .set('Cookie', alice.cookie)
     .set('X-CSRF-Token', alice.csrf)
-    .send({ name: 'Kick Group', memberIds: [bob.id] });
+    .send({ name: 'Kick Group', memberIds: [bob.id, charlie.id] });
+  assert.equal(groupRes.status, 201);
   const groupId = groupRes.body.conversation.id;
 
   const sAlice = connectSocket(alice);
   const sBob = connectSocket(bob);
-  await Promise.all([waitConnect(sAlice), waitConnect(sBob)]);
+  const sCharlie = connectSocket(charlie);
+  await Promise.all([waitConnect(sAlice), waitConnect(sBob), waitConnect(sCharlie)]);
   await Promise.all([
     emitWithAck(sAlice, 'conversation:join', { conversationId: groupId }),
     emitWithAck(sBob, 'conversation:join', { conversationId: groupId }),
+    emitWithAck(sCharlie, 'conversation:join', { conversationId: groupId }),
   ]);
 
   const bobAfterKick = [];
@@ -343,7 +347,7 @@ test('Xóa thành viên khỏi nhóm hoặc thu hồi phiên ngăn nhận/gửi 
   const afterKickMsg = await emitWithAck(sAlice, 'message:send', {
     conversationId: groupId,
     clientMsgId: randomUUID(),
-    bodyText: 'Tin nhắn sau khi Bob bị xóa',
+    bodyText: 'Tin nh?n sau khi Bob b? x?a',
   });
   assert.equal(afterKickMsg.ok, true);
 
@@ -353,26 +357,30 @@ test('Xóa thành viên khỏi nhóm hoặc thu hồi phiên ngăn nhận/gửi 
   const bobSendAfterKick = await emitWithAck(sBob, 'message:send', {
     conversationId: groupId,
     clientMsgId: randomUUID(),
-    bodyText: 'Bob cố gửi sau khi bị xóa',
+    bodyText: 'Bob c? g?i sau khi b? x?a',
   });
   assert.equal(bobSendAfterKick.ok, false);
 
-  sAlice.disconnect();
-  await request(app)
+  // Charlie (th?nh vi?n h?p l?) ng?t k?t n?i (offline), Alice (c?n quy?n) g?i tin 201
+  sCharlie.disconnect();
+  const missedBody = 'Tin g?i khi Charlie offline';
+  const postRes = await request(app)
     .post(`/api/conversations/${groupId}/messages`)
-    .set('Cookie', bob.cookie)
-    .set('X-CSRF-Token', bob.csrf)
-    .send({ clientMsgId: randomUUID(), bodyText: 'Tin gửi khi Alice offline' });
+    .set('Cookie', alice.cookie)
+    .set('X-CSRF-Token', alice.csrf)
+    .send({ clientMsgId: randomUUID(), bodyText: missedBody });
+  assert.equal(postRes.status, 201, JSON.stringify(postRes.body));
 
-  const sAliceReconnected = connectSocket(alice);
-  await waitConnect(sAliceReconnected);
+  // Charlie k?t n?i l?i v? l?y ??ng tin b? l? qua API l?ch s?
+  const sCharlieReconnected = connectSocket(charlie);
+  await waitConnect(sCharlieReconnected);
 
   const historyRes = await request(app)
     .get(`/api/conversations/${groupId}/messages`)
-    .set('Cookie', alice.cookie);
+    .set('Cookie', charlie.cookie);
   assert.equal(historyRes.status, 200);
   const bodies = (historyRes.body.messages || []).map((m) => m.bodyText);
-  assert.ok(bodies.includes('Tin nhắn sau khi Bob bị xóa'));
+  assert.ok(bodies.includes(missedBody));
 });
 
 test('Socket m? s?n nh?ng phi?n b? thu h?i ho?c t?i kho?n b? kh?a kh?ng nh?n ???c tin m?i; x?a th?nh vi?n ??ng th?i kh?ng l?t tin', async () => {
@@ -694,30 +702,38 @@ test('Gioi han: sai kieu, UUID sai, tin rong, >4000 ky tu, >30 tin/60s, goi tin 
   // 3. Goi tin vuot maxHttpBufferSize (64KB) bi tu choi / ngat ket noi
   const sBig = connectSocket(alice);
   await waitConnect(sBig);
-  const disconnectedOrError = await new Promise((resolve) => {
+  const bufferLimitReason = await new Promise((resolve) => {
     let done = false;
-    const finish = (val) => {
+    const finish = (reason) => {
       if (!done) {
         done = true;
-        resolve(val);
+        resolve(reason);
       }
     };
-    sBig.on('disconnect', () => finish(true));
-    sBig.on('connect_error', () => finish(true));
+    sBig.on('disconnect', (reason) => finish(`disconnect:${reason || 'unknown'}`));
+    sBig.on('connect_error', (err) => finish(`connect_error:${err?.message || 'error'}`));
     sBig.emit(
       'message:send',
       {
         conversationId: convId,
         clientMsgId: randomUUID(),
-        bodyText: 'x'.repeat(120000),
+        bodyText: 'x'.repeat(80 * 1024),
       },
       (ack) => {
-        if (ack && ack.ok === false) finish(true);
+        if (ack && ack.ok === false && /buffer|size|payload|packet/i.test(JSON.stringify(ack))) {
+          finish(`ack_limit:${JSON.stringify(ack.error || ack)}`);
+        }
       }
     );
-    setTimeout(() => finish(false), 1500);
+    setTimeout(() => finish(null), 2000);
   });
-  assert.equal(disconnectedOrError, true);
+  assert.ok(
+    typeof bufferLimitReason === 'string' &&
+      (bufferLimitReason.startsWith('disconnect:') ||
+        bufferLimitReason.startsWith('connect_error:') ||
+        bufferLimitReason.startsWith('ack_limit:')),
+    `Expected packet > 64KB to disconnect/reject with buffer limit, got: ${String(bufferLimitReason)}`
+  );
 });
 
 test('Origin: WebSocket voi Origin khong duoc phep bi tu choi', async () => {
