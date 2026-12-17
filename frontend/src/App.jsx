@@ -3,6 +3,7 @@ import './App.css';
 import { listConversationsApi, createDirectApi, createGroupApi } from './api/conversations';
 import { listSelectableUsersApi } from './api/users';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { getSocket } from './socket/socketClient';
 import ChangePasswordPage from './components/ChangePasswordPage';
 import ChatWindow from './components/ChatWindow';
 import ConversationList from './components/ConversationList';
@@ -28,7 +29,7 @@ function BrandIcon() {
 }
 
 function ChatApp() {
-  const { user, logout, setSessionNotice } = useAuth();
+  const { user, logout, setSessionNotice, sessionNotice } = useAuth();
   const [conversations, setConversations] = useState([]);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [convError, setConvError] = useState('');
@@ -51,10 +52,12 @@ function ChatApp() {
   const loadConversations = useCallback(async () => {
     setLoadingConvs(true);
     setConvError('');
+    setSessionNotice('');
     try {
       const data = await listConversationsApi();
       const list = data.conversations || [];
       setConversations(list);
+      setActiveConvId((prev) => (prev && list.some((c) => c.id === prev) ? prev : null));
       return list;
     } catch (err) {
       setConvError(err.message || 'Không tải được danh sách hội thoại');
@@ -62,7 +65,7 @@ function ChatApp() {
     } finally {
       setLoadingConvs(false);
     }
-  }, []);
+  }, [setSessionNotice]);
 
   const collectKnownUsers = useCallback((list, extraUsers = []) => {
     const map = new Map();
@@ -103,12 +106,29 @@ function ChatApp() {
 
   const handleAccessRevoked = useCallback(
     (conversationId, message) => {
-      setActiveConvId(null);
       setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      setActiveConvId((prev) => (prev === conversationId ? null : prev));
       setSessionNotice(message || 'Bạn không còn quyền truy cập hội thoại này.');
     },
     [setSessionNotice]
   );
+
+  useEffect(() => {
+    if (!user || user.mustChangePassword) return undefined;
+    const s = getSocket();
+
+    const onConversationRemoved = (payload) => {
+      const cid = payload?.conversationId ?? payload?.id;
+      if (!cid) return;
+      if (payload?.userId && payload.userId !== user.id) return;
+      handleAccessRevoked(cid, 'Bạn đã bị xóa khỏi hội thoại này.');
+    };
+
+    s.on('conversation:removed', onConversationRemoved);
+    return () => {
+      s.off('conversation:removed', onConversationRemoved);
+    };
+  }, [user, handleAccessRevoked]);
 
   const handleMembersChanged = useCallback((conversationId, members) => {
     setConversations((prev) =>
@@ -119,27 +139,41 @@ function ChatApp() {
   const handleBack = useCallback(() => setActiveConvId(null), []);
   const handleOpenCreate = useCallback(() => setShowCreate(true), []);
   const handleCloseCreate = useCallback(() => setShowCreate(false), []);
-  const handleSelectConversation = useCallback((c) => setActiveConvId(c.id), []);
+  const handleSelectConversation = useCallback(
+    (c) => {
+      setSessionNotice('');
+      setActiveConvId(c.id);
+    },
+    [setSessionNotice]
+  );
   const handlePasswordChangeRequired = useCallback(() => {
     window.location.reload();
   }, []);
 
-  const handleCreateDirect = useCallback(async (peerUserId) => {
-    const data = await createDirectApi(peerUserId);
-    const conv = data.conversation;
-    setConversations((prev) => {
-      const exists = prev.some((c) => c.id === conv.id);
-      return exists ? prev.map((c) => (c.id === conv.id ? conv : c)) : [conv, ...prev];
-    });
-    setActiveConvId(conv.id);
-  }, []);
+  const handleCreateDirect = useCallback(
+    async (peerUserId) => {
+      const data = await createDirectApi(peerUserId);
+      const conv = data.conversation;
+      setSessionNotice('');
+      setConversations((prev) => {
+        const exists = prev.some((c) => c.id === conv.id);
+        return exists ? prev.map((c) => (c.id === conv.id ? conv : c)) : [conv, ...prev];
+      });
+      setActiveConvId(conv.id);
+    },
+    [setSessionNotice]
+  );
 
-  const handleCreateGroup = useCallback(async (name, memberIds) => {
-    const data = await createGroupApi(name, memberIds);
-    const conv = data.conversation;
-    setConversations((prev) => [conv, ...prev]);
-    setActiveConvId(conv.id);
-  }, []);
+  const handleCreateGroup = useCallback(
+    async (name, memberIds) => {
+      const data = await createGroupApi(name, memberIds);
+      const conv = data.conversation;
+      setSessionNotice('');
+      setConversations((prev) => [conv, ...prev]);
+      setActiveConvId(conv.id);
+    },
+    [setSessionNotice]
+  );
 
   if (user.mustChangePassword) {
     return <ChangePasswordPage />;
@@ -171,6 +205,13 @@ function ChatApp() {
           </button>
         </div>
       </header>
+
+      {sessionNotice && (
+        <div className="banner info" style={{ margin: '10px 14px 0' }}>
+          <span>{sessionNotice}</span>
+          <button type="button" onClick={() => setSessionNotice('')}>×</button>
+        </div>
+      )}
 
       <div className={`chat-main ${activeConversation ? 'has-active' : ''}`}>
         <ConversationList

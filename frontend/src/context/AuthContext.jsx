@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getMeApi, loginApi, logoutApi, changePasswordApi } from '../api/auth';
 import { setCsrfToken, setUnauthorizedHandler } from '../api/client';
+import { connectSocket, disconnectSocket } from '../socket/socketClient';
 
 const AuthContext = createContext(null);
 
@@ -12,6 +13,7 @@ export function AuthProvider({ children }) {
   const clearSession = useCallback((notice = '') => {
     setCsrfToken(null);
     setUser(null);
+    disconnectSocket();
     if (notice) setSessionNotice(notice);
   }, []);
 
@@ -45,6 +47,52 @@ export function AuthProvider({ children }) {
     };
   }, [clearSession]);
 
+  useEffect(() => {
+    if (!user || user.mustChangePassword) {
+      disconnectSocket();
+      return undefined;
+    }
+
+    const s = connectSocket();
+
+    const handleAuthFailure = (notice) => {
+      clearSession(notice || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    };
+
+    const onConnectError = (err) => {
+      const raw = String(err?.message || '').toUpperCase();
+      const code = String(err?.data?.code || '').toUpperCase();
+      const text = `${raw} ${code}`;
+
+      if (text.includes('PASSWORD_CHANGE_REQUIRED')) {
+        window.location.reload();
+        return;
+      }
+      if (
+        text.includes('UNAUTHENTICATED') ||
+        text.includes('ACCOUNT_INACTIVE') ||
+        text.includes('401') ||
+        text.includes('403')
+      ) {
+        handleAuthFailure();
+      }
+    };
+
+    const onDisconnect = (reason) => {
+      if (reason === 'io server disconnect') {
+        handleAuthFailure();
+      }
+    };
+
+    s.on('connect_error', onConnectError);
+    s.on('disconnect', onDisconnect);
+
+    return () => {
+      s.off('connect_error', onConnectError);
+      s.off('disconnect', onDisconnect);
+    };
+  }, [user, clearSession]);
+
   const login = useCallback(async (username, password) => {
     setSessionNotice('');
     const data = await loginApi(username, password);
@@ -56,6 +104,7 @@ export function AuthProvider({ children }) {
     try {
       await logoutApi();
     } finally {
+      disconnectSocket();
       clearSession();
     }
   }, [clearSession]);
