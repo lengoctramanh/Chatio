@@ -89,6 +89,21 @@ export function useMessages({
     activeConversationRef.current = conversationId;
   }, [conversationId]);
 
+  const revokeCurrentConversation = useCallback(
+    (targetId, message) => {
+      if (activeConversationRef.current !== targetId) return;
+      const s = getSocket();
+      if (s.connected) s.emit('conversation:leave', { conversationId: targetId });
+      setMessages([]);
+      setNextCursor(null);
+      onAccessRevoked?.(
+        targetId,
+        message || 'Bạn không còn quyền truy cập hội thoại này.'
+      );
+    },
+    [onAccessRevoked]
+  );
+
   const handleAuthzError = useCallback(
     (err) => {
       if (!(err instanceof ApiError)) return false;
@@ -96,11 +111,10 @@ export function useMessages({
         onPasswordChangeRequired?.();
         return true;
       }
+      if (err.status === 401) return true;
       if (activeConversationRef.current !== conversationId) return true;
       if (err.status === 403 && err.code !== 'CSRF_INVALID') {
-        setMessages([]);
-        setNextCursor(null);
-        onAccessRevoked?.(
+        revokeCurrentConversation(
           conversationId,
           err.message || 'Bạn không còn quyền truy cập hội thoại này.'
         );
@@ -108,7 +122,7 @@ export function useMessages({
       }
       return false;
     },
-    [conversationId, onAccessRevoked, onPasswordChangeRequired]
+    [conversationId, onPasswordChangeRequired, revokeCurrentConversation]
   );
 
   const loadInitial = useCallback(async () => {
@@ -169,19 +183,25 @@ export function useMessages({
   useEffect(() => {
     if (!conversationId) return undefined;
     const s = getSocket();
+    const joinedConversationId = conversationId;
 
     const joinRoom = () => {
-      s.emit('conversation:join', { conversationId }, (ack) => {
-        if (!ack || activeConversationRef.current !== conversationId) return;
-        const code = ack.error?.code || ack.code;
-        const status = ack.error?.status || ack.status;
+      s.emit('conversation:join', { conversationId: joinedConversationId }, (ack) => {
+        if (!ack) return;
+        if (activeConversationRef.current !== joinedConversationId) return;
+
+        const code = String(ack.error?.code || ack.code || '').toUpperCase();
+        const status = Number(ack.error?.status || ack.status || 0);
+
         if (ack.ok === false || ack.error) {
-          if (code === 'FORBIDDEN' || status === 403) {
-            if (s.connected) s.emit('conversation:leave', { conversationId });
-            setMessages([]);
-            setNextCursor(null);
-            onAccessRevoked?.(
-              conversationId,
+          if (
+            code === 'FORBIDDEN' ||
+            status === 403 ||
+            code === 'CONVERSATION_NOT_FOUND' ||
+            status === 404
+          ) {
+            revokeCurrentConversation(
+              joinedConversationId,
               ack.error?.message || 'Bạn không còn quyền truy cập hội thoại này.'
             );
           }
@@ -205,50 +225,33 @@ export function useMessages({
 
     const handleMessageCreated = (payload) => {
       const msg = payload?.message ?? payload;
-      if (!msg || msg.conversationId !== conversationId) return;
-      if (activeConversationRef.current !== conversationId) return;
+      if (!msg || msg.conversationId !== joinedConversationId) return;
+      if (activeConversationRef.current !== joinedConversationId) return;
       mergeIncomingMessage(msg);
     };
 
-    const handleSocketError = (err) => {
-      const code = String(err?.code || '').toUpperCase();
-      const status = Number(err?.status || 0);
-      if (
-        code === 'UNAUTHENTICATED' ||
-        code === 'ACCOUNT_INACTIVE' ||
-        code === 'PASSWORD_CHANGE_REQUIRED' ||
-        status === 401
-      ) {
-        return;
-      }
-      if (activeConversationRef.current !== conversationId) return;
-      if (code === 'FORBIDDEN' || status === 403) {
-        if (s.connected) s.emit('conversation:leave', { conversationId });
-        setMessages([]);
-        setNextCursor(null);
-        onAccessRevoked?.(
-          conversationId,
-          err?.message || 'Bạn không còn quyền truy cập hội thoại này.'
-        );
-      }
+    const handleConversationRemoved = (payload) => {
+      const removedId = payload?.conversationId ?? payload?.id;
+      if (!removedId || removedId !== joinedConversationId) return;
+      revokeCurrentConversation(joinedConversationId, 'Bạn đã bị xóa khỏi hội thoại này.');
     };
 
     if (s.connected) joinRoom();
     s.on('connect', handleConnect);
     s.on('disconnect', handleDisconnect);
     s.on('message:created', handleMessageCreated);
-    s.on('socket:error', handleSocketError);
+    s.on('conversation:removed', handleConversationRemoved);
 
     return () => {
       s.off('connect', handleConnect);
       s.off('disconnect', handleDisconnect);
       s.off('message:created', handleMessageCreated);
-      s.off('socket:error', handleSocketError);
+      s.off('conversation:removed', handleConversationRemoved);
       if (s.connected) {
-        s.emit('conversation:leave', { conversationId });
+        s.emit('conversation:leave', { conversationId: joinedConversationId });
       }
     };
-  }, [conversationId, mergeIncomingMessage, loadInitial, onAccessRevoked]);
+  }, [conversationId, mergeIncomingMessage, loadInitial, revokeCurrentConversation]);
 
   const sendWithClientMsgId = useCallback(
     async ({ clientMsgId, bodyText, existingTempId }) => {
