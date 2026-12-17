@@ -4,6 +4,72 @@ import { listMessagesApi, sendMessageApi } from '../api/conversations';
 import { getSocket } from '../socket/socketClient';
 import { createClientMsgId } from '../utils/uuid';
 
+function mergeMessages(existing, incomingList) {
+  const map = new Map();
+  const byClientId = new Map();
+
+  const add = (msg, isIncoming) => {
+    if (!msg) return;
+    if (msg.clientMsgId && byClientId.has(msg.clientMsgId)) {
+      const tempKey = byClientId.get(msg.clientMsgId);
+      const tempMsg = map.get(tempKey);
+      if (tempMsg && tempMsg.id !== msg.id) {
+        if (!String(tempMsg.id).startsWith('temp-') || (isIncoming && msg.id)) {
+          map.delete(tempKey);
+        }
+      }
+    }
+
+    const key = msg.id || `client:${msg.clientMsgId}`;
+    const prev = map.get(key);
+    if (prev) {
+      const prevStatus = prev._status;
+      const incomingStatus = msg._status;
+      let nextStatus = 'sent';
+      if (incomingStatus === 'sending' || incomingStatus === 'failed') {
+        nextStatus = incomingStatus;
+      } else if (!isIncoming && (prevStatus === 'sending' || prevStatus === 'failed')) {
+        nextStatus = prevStatus;
+      } else if (isIncoming && prevStatus === 'sending') {
+        nextStatus = 'sent';
+      }
+      map.set(key, {
+        ...prev,
+        ...msg,
+        _status: msg._status || nextStatus,
+      });
+    } else {
+      map.set(key, { ...msg, _status: msg._status || 'sent' });
+    }
+
+    if (msg.clientMsgId) {
+      byClientId.set(msg.clientMsgId, key);
+    }
+  };
+
+  for (const m of existing || []) add(m, false);
+  for (const m of incomingList || []) add(m, true);
+
+  const savedClientIds = new Set();
+  for (const m of map.values()) {
+    if (m.id && !String(m.id).startsWith('temp-') && m.clientMsgId) {
+      savedClientIds.add(m.clientMsgId);
+    }
+  }
+  for (const [key, m] of map.entries()) {
+    if (String(m.id).startsWith('temp-') && m.clientMsgId && savedClientIds.has(m.clientMsgId)) {
+      map.delete(key);
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => {
+    const ta = new Date(a.createdAt).getTime();
+    const tb = new Date(b.createdAt).getTime();
+    if (ta !== tb) return ta - tb;
+    return String(a.id || a.clientMsgId).localeCompare(String(b.id || b.clientMsgId));
+  });
+}
+
 export function useMessages({
   conversationId,
   currentUserId,
@@ -30,6 +96,7 @@ export function useMessages({
         onPasswordChangeRequired?.();
         return true;
       }
+      if (activeConversationRef.current !== conversationId) return true;
       if (err.status === 403 && err.code !== 'CSRF_INVALID') {
         setMessages([]);
         setNextCursor(null);
@@ -56,15 +123,10 @@ export function useMessages({
       const data = await listMessagesApi(conversationId, { limit: 30 });
       if (activeConversationRef.current !== conversationId) return;
       const asc = [...(data.messages || [])].reverse();
-      setMessages((prev) => {
-        const ascIds = new Set(asc.map((m) => m.id));
-        const pendingOrRealtime = prev.filter(
-          (m) => !ascIds.has(m.id) && (m._status === 'sending' || m._status === 'failed')
-        );
-        return [...asc, ...pendingOrRealtime];
-      });
+      setMessages((prev) => mergeMessages(prev, asc));
       setNextCursor(data.nextCursor ?? null);
     } catch (err) {
+      if (activeConversationRef.current !== conversationId) return;
       if (!handleAuthzError(err)) {
         setError(err.message || 'Không tải được lịch sử tin nhắn');
       }
@@ -88,39 +150,20 @@ export function useMessages({
       const data = await listMessagesApi(conversationId, { limit: 30, before: nextCursor });
       if (activeConversationRef.current !== conversationId) return;
       const olderAsc = [...(data.messages || [])].reverse();
-      setMessages((prev) => {
-        const seen = new Set(prev.map((m) => m.id));
-        const filtered = olderAsc.filter((m) => !seen.has(m.id));
-        return [...filtered, ...prev];
-      });
+      setMessages((prev) => mergeMessages(prev, olderAsc));
       setNextCursor(data.nextCursor ?? null);
     } catch (err) {
+      if (activeConversationRef.current !== conversationId) return;
       if (!handleAuthzError(err)) {
         setError(err.message || 'Không tải được tin cũ');
       }
     } finally {
-      setLoadingMore(false);
+      if (activeConversationRef.current === conversationId) setLoadingMore(false);
     }
   }, [conversationId, nextCursor, loadingMore, handleAuthzError]);
 
   const mergeIncomingMessage = useCallback((incoming) => {
-    setMessages((prev) => {
-      const byId = prev.findIndex((m) => m.id === incoming.id);
-      if (byId !== -1) {
-        const copy = [...prev];
-        copy[byId] = { ...copy[byId], ...incoming, _status: 'sent' };
-        return copy;
-      }
-      const byClientId = prev.findIndex(
-        (m) => m.clientMsgId && m.clientMsgId === incoming.clientMsgId
-      );
-      if (byClientId !== -1) {
-        const copy = [...prev];
-        copy[byClientId] = { ...incoming, _status: 'sent' };
-        return copy;
-      }
-      return [...prev, { ...incoming, _status: 'sent' }];
-    });
+    setMessages((prev) => mergeMessages(prev, [{ ...incoming, _status: 'sent' }]));
   }, []);
 
   useEffect(() => {
@@ -129,7 +172,7 @@ export function useMessages({
 
     const joinRoom = () => {
       s.emit('conversation:join', { conversationId }, (ack) => {
-        if (!ack) return;
+        if (!ack || activeConversationRef.current !== conversationId) return;
         const code = ack.error?.code || ack.code;
         const status = ack.error?.status || ack.status;
         if (ack.ok === false || ack.error) {
@@ -163,18 +206,30 @@ export function useMessages({
     const handleMessageCreated = (payload) => {
       const msg = payload?.message ?? payload;
       if (!msg || msg.conversationId !== conversationId) return;
+      if (activeConversationRef.current !== conversationId) return;
       mergeIncomingMessage(msg);
     };
 
     const handleSocketError = (err) => {
-      const code = err?.code;
-      const status = err?.status;
-      if (code === 'UNAUTHENTICATED' || status === 401) return;
+      const code = String(err?.code || '').toUpperCase();
+      const status = Number(err?.status || 0);
+      if (
+        code === 'UNAUTHENTICATED' ||
+        code === 'ACCOUNT_INACTIVE' ||
+        code === 'PASSWORD_CHANGE_REQUIRED' ||
+        status === 401
+      ) {
+        return;
+      }
+      if (activeConversationRef.current !== conversationId) return;
       if (code === 'FORBIDDEN' || status === 403) {
         if (s.connected) s.emit('conversation:leave', { conversationId });
         setMessages([]);
         setNextCursor(null);
-        onAccessRevoked?.(conversationId, err?.message);
+        onAccessRevoked?.(
+          conversationId,
+          err?.message || 'Bạn không còn quyền truy cập hội thoại này.'
+        );
       }
     };
 
@@ -227,9 +282,11 @@ export function useMessages({
           const withoutTemp = prev.filter(
             (m) => m.clientMsgId !== clientMsgId && m.id !== saved.id
           );
-          return [...withoutTemp, { ...saved, _status: 'sent' }];
+          return mergeMessages(withoutTemp, [{ ...saved, _status: 'sent' }]);
         });
       } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return;
+        if (activeConversationRef.current !== conversationId) return;
         if (handleAuthzError(err)) return;
 
         if (err instanceof ApiError && err.status === 429) {

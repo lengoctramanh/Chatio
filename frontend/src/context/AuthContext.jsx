@@ -59,36 +59,47 @@ export function AuthProvider({ children }) {
       clearSession(notice || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     };
 
-    const onConnectError = (err) => {
-      const raw = String(err?.message || '').toUpperCase();
-      const code = String(err?.data?.code || '').toUpperCase();
-      const text = `${raw} ${code}`;
-
-      if (text.includes('PASSWORD_CHANGE_REQUIRED')) {
+    const handleAuthErrorCode = (codeRaw, statusRaw) => {
+      const code = String(codeRaw || '').toUpperCase();
+      const status = Number(statusRaw || 0);
+      if (code === 'PASSWORD_CHANGE_REQUIRED') {
         window.location.reload();
-        return;
+        return true;
       }
-      if (
-        text.includes('UNAUTHENTICATED') ||
-        text.includes('ACCOUNT_INACTIVE') ||
-        text.includes('401') ||
-        text.includes('403')
-      ) {
-        handleAuthFailure();
+      if (code === 'ACCOUNT_INACTIVE') {
+        handleAuthFailure('Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.');
+        return true;
       }
+      if (code === 'UNAUTHENTICATED' || status === 401) {
+        handleAuthFailure('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+        return true;
+      }
+      return false;
+    };
+
+    const onConnectError = (err) => {
+      const raw = String(err?.message || '');
+      const code = String(err?.data?.code || raw);
+      handleAuthErrorCode(code, 0);
+    };
+
+    const onSocketError = (err) => {
+      handleAuthErrorCode(err?.code, err?.status);
     };
 
     const onDisconnect = (reason) => {
       if (reason === 'io server disconnect') {
-        handleAuthFailure();
+        handleAuthFailure('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
       }
     };
 
     s.on('connect_error', onConnectError);
+    s.on('socket:error', onSocketError);
     s.on('disconnect', onDisconnect);
 
     return () => {
       s.off('connect_error', onConnectError);
+      s.off('socket:error', onSocketError);
       s.off('disconnect', onDisconnect);
     };
   }, [user, clearSession]);
