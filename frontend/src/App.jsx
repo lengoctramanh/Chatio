@@ -1,19 +1,277 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import './App.css';
+import { listConversationsApi, createDirectApi, createGroupApi } from './api/conversations';
+import { listSelectableUsersApi } from './api/users';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { getSocket } from './socket/socketClient';
+import ChangePasswordPage from './components/ChangePasswordPage';
+import ChatWindow from './components/ChatWindow';
+import ConversationList from './components/ConversationList';
+import CreateChatModal from './components/CreateChatModal';
+import LoginPage from './components/LoginPage';
 
-export default function App() {
-  const [result, setResult] = useState('Đang kết nối...');
+function BrandIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+    </svg>
+  );
+}
+
+function ChatApp() {
+  const { user, logout, setSessionNotice, sessionNotice } = useAuth();
+  const [conversations, setConversations] = useState([]);
+  const [loadingConvs, setLoadingConvs] = useState(false);
+  const [convError, setConvError] = useState('');
+  const [activeConvId, setActiveConvId] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [availableUsers, setAvailableUsers] = useState([]);
+  const [online, setOnline] = useState(navigator.onLine);
 
   useEffect(() => {
-    fetch('/api/db-health')
-      .then((response) => response.json())
-      .then((data) => setResult(JSON.stringify(data, null, 2)))
-      .catch(() => setResult('Không kết nối được backend'));
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
+  const loadConversations = useCallback(async () => {
+    setLoadingConvs(true);
+    setConvError('');
+    setSessionNotice('');
+    try {
+      const data = await listConversationsApi();
+      const list = data.conversations || [];
+      setConversations(list);
+      setActiveConvId((prev) => (prev && list.some((c) => c.id === prev) ? prev : null));
+      return list;
+    } catch (err) {
+      setConvError(err.message || 'Không tải được danh sách hội thoại');
+      return [];
+    } finally {
+      setLoadingConvs(false);
+    }
+  }, [setSessionNotice]);
+
+  const collectKnownUsers = useCallback((list, extraUsers = []) => {
+    const map = new Map();
+    for (const c of list) {
+      for (const m of c.members || []) {
+        if (m.userId && m.username) {
+          map.set(m.userId, { id: m.userId, userId: m.userId, username: m.username });
+        }
+      }
+    }
+    for (const u of extraUsers) {
+      const id = u.id || u.userId;
+      if (id && u.username) map.set(id, { id, userId: id, username: u.username });
+    }
+    return Array.from(map.values());
+  }, []);
+
+  useEffect(() => {
+    if (!user || user.mustChangePassword) return undefined;
+    let active = true;
+    (async () => {
+      const [list, usersFromApi] = await Promise.all([
+        loadConversations(),
+        listSelectableUsersApi().catch(() => []),
+      ]);
+      if (!active) return;
+      setAvailableUsers(collectKnownUsers(list, usersFromApi));
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user, loadConversations, collectKnownUsers]);
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeConvId) || null,
+    [conversations, activeConvId]
+  );
+
+  const handleAccessRevoked = useCallback(
+    (conversationId, message) => {
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      setActiveConvId((prev) => (prev === conversationId ? null : prev));
+      setSessionNotice(message || 'Bạn không còn quyền truy cập hội thoại này.');
+    },
+    [setSessionNotice]
+  );
+
+  useEffect(() => {
+    if (!user || user.mustChangePassword) return undefined;
+    const s = getSocket();
+
+    const onConversationRemoved = (payload) => {
+      const cid = payload?.conversationId ?? payload?.id;
+      if (!cid) return;
+      if (payload?.userId && payload.userId !== user.id) return;
+      handleAccessRevoked(cid, 'Bạn đã bị xóa khỏi hội thoại này.');
+    };
+
+    s.on('conversation:removed', onConversationRemoved);
+    return () => {
+      s.off('conversation:removed', onConversationRemoved);
+    };
+  }, [user, handleAccessRevoked]);
+
+  const handleMembersChanged = useCallback((conversationId, members) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversationId ? { ...c, members } : c))
+    );
+  }, []);
+
+  const handleBack = useCallback(() => setActiveConvId(null), []);
+  const handleOpenCreate = useCallback(() => setShowCreate(true), []);
+  const handleCloseCreate = useCallback(() => setShowCreate(false), []);
+  const handleSelectConversation = useCallback(
+    (c) => {
+      setSessionNotice('');
+      setActiveConvId(c.id);
+    },
+    [setSessionNotice]
+  );
+  const handlePasswordChangeRequired = useCallback(() => {
+    window.location.reload();
+  }, []);
+
+  const handleCreateDirect = useCallback(
+    async (peerUserId) => {
+      const data = await createDirectApi(peerUserId);
+      const conv = data.conversation;
+      setSessionNotice('');
+      setConversations((prev) => {
+        const exists = prev.some((c) => c.id === conv.id);
+        return exists ? prev.map((c) => (c.id === conv.id ? conv : c)) : [conv, ...prev];
+      });
+      setActiveConvId(conv.id);
+    },
+    [setSessionNotice]
+  );
+
+  const handleCreateGroup = useCallback(
+    async (name, memberIds) => {
+      const data = await createGroupApi(name, memberIds);
+      const conv = data.conversation;
+      setSessionNotice('');
+      setConversations((prev) => [conv, ...prev]);
+      setActiveConvId(conv.id);
+    },
+    [setSessionNotice]
+  );
+
+  if (user.mustChangePassword) {
+    return <ChangePasswordPage />;
+  }
+
   return (
-    <main style={{ padding: 32 }}>
-      <h1>Chatio</h1>
-      <pre>{result}</pre>
-    </main>
+    <div className="chat-layout">
+      <header className="top-bar">
+        <div className="top-bar-left">
+          <div className="brand">
+            <span className="brand-logo">
+              <BrandIcon />
+            </span>
+            <span>Chatio</span>
+          </div>
+          <span className={`status-pill ${online ? '' : 'offline'}`}>
+            <span className="status-dot" />
+            {online ? 'Đang hoạt động' : 'Ngoại tuyến'}
+          </span>
+        </div>
+
+        <div className="top-bar-right">
+          <div className="user-chip">
+            <span className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</span>
+            <span>{user.username}</span>
+          </div>
+          <button type="button" className="secondary-btn small" onClick={() => logout()}>
+            Đăng xuất
+          </button>
+        </div>
+      </header>
+
+      {sessionNotice && (
+        <div className="banner info" style={{ margin: '10px 14px 0' }}>
+          <span>{sessionNotice}</span>
+          <button type="button" onClick={() => setSessionNotice('')}>×</button>
+        </div>
+      )}
+
+      <div className={`chat-main ${activeConversation ? 'has-active' : ''}`}>
+        <ConversationList
+          conversations={conversations}
+          loading={loadingConvs}
+          error={convError}
+          activeId={activeConvId}
+          currentUserId={user.id}
+          onSelect={handleSelectConversation}
+          onOpenCreate={handleOpenCreate}
+          onRefresh={loadConversations}
+        />
+
+        {activeConversation ? (
+          <ChatWindow
+            key={activeConversation.id}
+            conversation={activeConversation}
+            currentUser={user}
+            online={online}
+            availableUsers={availableUsers}
+            onBack={handleBack}
+            onAccessRevoked={handleAccessRevoked}
+            onPasswordChangeRequired={handlePasswordChangeRequired}
+            onMembersChanged={handleMembersChanged}
+          />
+        ) : (
+          <main className="chat-window placeholder-pane">
+            <div className="empty-state">
+              Chọn một hội thoại bên trái hoặc bấm <strong>+ Hội thoại mới</strong> để bắt đầu nhắn tin.
+            </div>
+          </main>
+        )}
+      </div>
+
+      {showCreate && (
+        <CreateChatModal
+          availableUsers={availableUsers}
+          currentUserId={user.id}
+          onClose={handleCloseCreate}
+          onCreateDirect={handleCreateDirect}
+          onCreateGroup={handleCreateGroup}
+        />
+      )}
+    </div>
+  );
+}
+
+function Gate() {
+  const { user, initializing } = useAuth();
+  if (initializing) {
+    return <div className="auth-page">Đang kiểm tra phiên đăng nhập...</div>;
+  }
+  if (!user) return <LoginPage />;
+  return <ChatApp />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Gate />
+    </AuthProvider>
   );
 }
