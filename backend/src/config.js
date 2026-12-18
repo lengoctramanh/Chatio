@@ -11,10 +11,19 @@ const toInt = (value, fallback) => {
 
 const isProduction = process.env.NODE_ENV === 'production';
 const appPublicUrl = new URL(
-  process.env.APP_PUBLIC_URL || 'https://chat.congty.local'
+  process.env.APP_PUBLIC_URL || (
+    isProduction
+      ? 'https://chat.congty.local'
+      : 'http://localhost:5173'
+  )
 );
 
-if (appPublicUrl.protocol !== 'https:') {
+const isLocalDevelopment =
+  !isProduction &&
+  appPublicUrl.protocol === 'http:' &&
+  ['localhost', '127.0.0.1'].includes(appPublicUrl.hostname);
+
+if (appPublicUrl.protocol !== 'https:' && !isLocalDevelopment) {
   throw new Error('APP_PUBLIC_URL phải sử dụng HTTPS');
 }
 

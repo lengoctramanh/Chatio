@@ -40,12 +40,13 @@ describe('Task 5B: Password Recovery', () => {
     );
   });
 
-  it('Link reset sử dụng HTTPS và domain cấu hình', () => {
+  it('Link reset sử dụng giao thức và domain cấu hình', () => {
     const url = new URL(buildResetUrl('test-token'));
 
-    assert.equal(url.protocol, 'https:');
+    assert.equal(url.protocol, new URL(config.appPublicUrl).protocol);
     assert.equal(url.origin, config.appPublicUrl);
     assert.equal(url.pathname, '/reset-password');
+    assert.equal(url.searchParams.get('token'), 'test-token');
   });
 
   it('Thông báo forgot-password đúng yêu cầu', () => {
