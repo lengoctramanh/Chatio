@@ -9,6 +9,10 @@ import ChatWindow from './components/ChatWindow';
 import ConversationList from './components/ConversationList';
 import CreateChatModal from './components/CreateChatModal';
 import LoginPage from './components/LoginPage';
+import AdminUsersPage from './components/AdminUsersPage';
+import ForgotPasswordPage from './components/ForgotPasswordPage';
+import ResetPasswordPage from './components/ResetPasswordPage';
+import VerifyEmailPage from './components/VerifyEmailPage';
 
 function BrandIcon() {
   return (
@@ -200,6 +204,15 @@ function ChatApp() {
             <span className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</span>
             <span>{user.username}</span>
           </div>
+          {user.role === 'admin' && (
+            <button
+              type="button"
+              className="secondary-btn small"
+              onClick={() => { window.location.href = '/admin/users'; }}
+            >
+              Quản trị
+            </button>
+          )}
           <button type="button" className="secondary-btn small" onClick={() => logout()}>
             Đăng xuất
           </button>
@@ -210,6 +223,30 @@ function ChatApp() {
         <div className="banner info" style={{ margin: '10px 14px 0' }}>
           <span>{sessionNotice}</span>
           <button type="button" onClick={() => setSessionNotice('')}>×</button>
+        </div>
+      )}
+
+      {user.email && user.emailVerified === false && (
+        <div
+          className="banner warning"
+          style={{
+            margin: '10px 14px 0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <span>
+            Tài khoản của bạn chưa xác minh email. Vui lòng xác minh để dùng tính năng khôi phục mật khẩu.
+          </span>
+          <button
+            type="button"
+            className="secondary-btn small"
+            onClick={() => { window.location.href = '/verify-email'; }}
+          >
+            Xác minh ngay
+          </button>
         </div>
       )}
 
@@ -261,10 +298,45 @@ function ChatApp() {
 
 function Gate() {
   const { user, initializing } = useAuth();
+  const path = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+
   if (initializing) {
     return <div className="auth-page">Đang kiểm tra phiên đăng nhập...</div>;
   }
+
+  if (path === '/verify-email') {
+    return (
+      <VerifyEmailPage
+        initialToken={params.get('token') || ''}
+        onBack={() => { window.location.href = '/'; }}
+      />
+    );
+  }
+
+  if (path === '/reset-password') {
+    return (
+      <ResetPasswordPage
+        initialToken={params.get('token') || ''}
+        onDone={() => { window.location.href = '/'; }}
+      />
+    );
+  }
+
+  if (path === '/forgot-password') {
+    return <ForgotPasswordPage onBack={() => { window.location.href = '/'; }} />;
+  }
+
+  if (path === '/admin/users') {
+    if (!user) return <LoginPage />;
+    if (user.role !== 'admin') {
+      return <div className="auth-page">Bạn không có quyền truy cập trang quản trị.</div>;
+    }
+    return <AdminUsersPage onBack={() => { window.location.href = '/'; }} />;
+  }
+
   if (!user) return <LoginPage />;
+  if (user.mustChangePassword) return <ChangePasswordPage />;
   return <ChatApp />;
 }
 

@@ -80,6 +80,26 @@ export default function LoginPage() {
         <button type="submit" className="primary-btn" disabled={submitting || locked}>
           {submitting ? 'Đang đăng nhập...' : locked ? `Thử lại sau ${retryAfter}s` : 'Đăng nhập'}
         </button>
+
+        <div style={{ textAlign: 'left', marginTop: 4 }}>
+          <button
+            type="button"
+            onClick={() => { window.location.href = '/forgot-password'; }}
+            disabled={submitting}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              color: '#0068ff',
+              textDecoration: 'underline',
+              cursor: 'pointer',
+              fontSize: '0.88rem',
+              fontWeight: 500,
+            }}
+          >
+            Quên mật khẩu?
+          </button>
+        </div>
       </form>
     </div>
   );

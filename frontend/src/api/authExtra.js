@@ -1,0 +1,63 @@
+import { apiFetch } from './client';
+
+export function forgotPasswordApi(usernameOrEmail) {
+  return apiFetch('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ usernameOrEmail }),
+  });
+}
+
+export function resetPasswordApi({ token, newPassword, recoveryCode }) {
+  return apiFetch('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({
+      token,
+      newPassword,
+      ...(recoveryCode ? { recoveryCode } : {}),
+    }),
+  });
+}
+
+export function sendVerificationApi() {
+  return apiFetch('/auth/email/send-verification', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function verifyEmailApi(token) {
+  return apiFetch('/auth/email/verify', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export function changeEmailApi({ newEmail, currentPassword }) {
+  return apiFetch('/auth/email/change', {
+    method: 'POST',
+    body: JSON.stringify({ newEmail, currentPassword }),
+  });
+}
+
+export function registerUserApi({ username, password, email }) {
+  return apiFetch('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      username,
+      password,
+      role: 'user',
+      ...(email ? { email } : {}),
+    }),
+  });
+}
+
+export function getRecoveryCodesStatusApi() {
+  return apiFetch('/admin/recovery-codes/status');
+}
+
+export function regenerateRecoveryCodesApi(currentPassword) {
+  return apiFetch('/auth/recovery-codes/regenerate', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword }),
+  });
+}
