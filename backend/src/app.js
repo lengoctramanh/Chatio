@@ -8,6 +8,7 @@ import { authRouter } from './routes/auth.js';
 import { emailRouter } from './routes/email.js';
 import { passwordRecoveryRouter } from './routes/passwordRecovery.js';
 import { conversationsRouter } from './routes/conversations.js';
+import { usersRouter } from './routes/users.js';
 
 export const app = express();
 
@@ -49,6 +50,7 @@ app.use('/api/auth', emailRouter);
 app.use('/api/auth', passwordRecoveryRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/conversations', conversationsRouter);
+app.use('/api/users', usersRouter);
 
 app.use('/api', (_req, res) =>
   sendError(res, 404, 'NOT_FOUND', 'Không tìm thấy API')

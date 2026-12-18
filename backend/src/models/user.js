@@ -84,3 +84,16 @@ export const updatePasswordHash = (
    WHERE id = $1`,
   [userId, passwordHash, mustChangePassword]
 );
+
+export const listActiveUsers = async (currentUserId, db = pool) => {
+  const { rows } = await db.query(
+    `SELECT id, username
+     FROM users
+     WHERE status = 'active'
+       AND id <> $1
+     ORDER BY username ASC`,
+    [currentUserId]
+  );
+
+  return rows;
+};

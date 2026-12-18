@@ -79,10 +79,9 @@ export default function CreateChatModal({
 
         {others.length === 0 && (
           <div className="banner info">
-            Chưa có danh sách người dùng khả dụng. Cần backend bổ sung API danh sách người dùng
-            (ví dụ <code>GET /api/users</code>) hoặc tạo nhóm chứa thành viên hiện có.
+            Hiện chưa có người dùng khác khả dụng.
           </div>
-        )}
+         )}
 
         {tab === 'direct' ? (
           <label>
