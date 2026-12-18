@@ -72,9 +72,13 @@ export async function apiFetch(path, options = {}) {
       retryAfter: Number.isFinite(retryAfter) ? retryAfter : null,
     });
 
-    if (res.status === 401 && typeof unauthorizedHandler === 'function') {
-      unauthorizedHandler(err);
-    }
+    if (
+      res.status === 401 &&
+      err.code !== 'INVALID_CURRENT_PASSWORD' &&
+      err.code !== 'INVALID_CREDENTIALS' &&
+      typeof unauthorizedHandler === 'function') {
+        unauthorizedHandler(err);
+      }
     throw err;
   }
 

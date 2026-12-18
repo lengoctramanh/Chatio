@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
-import { listConversationsApi, createDirectApi, createGroupApi } from './api/conversations';
+import {
+  listConversationsApi,
+  createDirectApi,
+  createGroupApi,
+} from './api/conversations';
 import { listSelectableUsersApi } from './api/users';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getSocket } from './socket/socketClient';
@@ -13,6 +17,7 @@ import AdminUsersPage from './components/AdminUsersPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
 import VerifyEmailPage from './components/VerifyEmailPage';
+import AccountSettingsPage from './components/AccountSettingsPage';
 
 function BrandIcon() {
   return (
@@ -34,6 +39,7 @@ function BrandIcon() {
 
 function ChatApp() {
   const { user, logout, setSessionNotice, sessionNotice } = useAuth();
+
   const [conversations, setConversations] = useState([]);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [convError, setConvError] = useState('');
@@ -41,12 +47,41 @@ function ChatApp() {
   const [showCreate, setShowCreate] = useState(false);
   const [availableUsers, setAvailableUsers] = useState([]);
   const [online, setOnline] = useState(navigator.onLine);
+  const accountMenuRef = useRef(null);
+
+  useEffect(() => {
+    const closeOutside = (event) => {
+      const menu = accountMenuRef.current;
+      if (menu?.open && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    };
+
+    const closeOnEscape = (event) => {
+      const menu = accountMenuRef.current;
+      if (event.key === 'Escape' && menu?.open) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
+
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
@@ -57,14 +92,23 @@ function ChatApp() {
     setLoadingConvs(true);
     setConvError('');
     setSessionNotice('');
+
     try {
       const data = await listConversationsApi();
       const list = data.conversations || [];
+
       setConversations(list);
-      setActiveConvId((prev) => (prev && list.some((c) => c.id === prev) ? prev : null));
+
+      setActiveConvId((prev) =>
+        prev && list.some((c) => c.id === prev) ? prev : null
+      );
+
       return list;
     } catch (err) {
-      setConvError(err.message || 'Không tải được danh sách hội thoại');
+      setConvError(
+        err.message || 'Không tải được danh sách hội thoại'
+      );
+
       return [];
     } finally {
       setLoadingConvs(false);
@@ -73,76 +117,130 @@ function ChatApp() {
 
   const collectKnownUsers = useCallback((list, extraUsers = []) => {
     const map = new Map();
+
     for (const c of list) {
       for (const m of c.members || []) {
         if (m.userId && m.username) {
-          map.set(m.userId, { id: m.userId, userId: m.userId, username: m.username });
+          map.set(m.userId, {
+            id: m.userId,
+            userId: m.userId,
+            username: m.username,
+          });
         }
       }
     }
+
     for (const u of extraUsers) {
       const id = u.id || u.userId;
-      if (id && u.username) map.set(id, { id, userId: id, username: u.username });
+
+      if (id && u.username) {
+        map.set(id, {
+          id,
+          userId: id,
+          username: u.username,
+        });
+      }
     }
+
     return Array.from(map.values());
   }, []);
 
   useEffect(() => {
     if (!user || user.mustChangePassword) return undefined;
+
     let active = true;
+
     (async () => {
       const [list, usersFromApi] = await Promise.all([
         loadConversations(),
         listSelectableUsersApi().catch(() => []),
       ]);
+
       if (!active) return;
-      setAvailableUsers(collectKnownUsers(list, usersFromApi));
+
+      setAvailableUsers(
+        collectKnownUsers(list, usersFromApi)
+      );
     })();
+
     return () => {
       active = false;
     };
   }, [user, loadConversations, collectKnownUsers]);
 
   const activeConversation = useMemo(
-    () => conversations.find((c) => c.id === activeConvId) || null,
+    () =>
+      conversations.find((c) => c.id === activeConvId) || null,
     [conversations, activeConvId]
   );
 
   const handleAccessRevoked = useCallback(
     (conversationId, message) => {
-      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
-      setActiveConvId((prev) => (prev === conversationId ? null : prev));
-      setSessionNotice(message || 'Bạn không còn quyền truy cập hội thoại này.');
+      setConversations((prev) =>
+        prev.filter((c) => c.id !== conversationId)
+      );
+
+      setActiveConvId((prev) =>
+        prev === conversationId ? null : prev
+      );
+
+      setSessionNotice(
+        message || 'Bạn không còn quyền truy cập hội thoại này.'
+      );
     },
     [setSessionNotice]
   );
 
   useEffect(() => {
     if (!user || user.mustChangePassword) return undefined;
+
     const s = getSocket();
 
     const onConversationRemoved = (payload) => {
       const cid = payload?.conversationId ?? payload?.id;
+
       if (!cid) return;
       if (payload?.userId && payload.userId !== user.id) return;
-      handleAccessRevoked(cid, 'Bạn đã bị xóa khỏi hội thoại này.');
+
+      handleAccessRevoked(
+        cid,
+        'Bạn đã bị xóa khỏi hội thoại này.'
+      );
     };
 
     s.on('conversation:removed', onConversationRemoved);
+
     return () => {
       s.off('conversation:removed', onConversationRemoved);
     };
   }, [user, handleAccessRevoked]);
 
-  const handleMembersChanged = useCallback((conversationId, members) => {
-    setConversations((prev) =>
-      prev.map((c) => (c.id === conversationId ? { ...c, members } : c))
-    );
-  }, []);
+  const handleMembersChanged = useCallback(
+    (conversationId, members) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId ? { ...c, members } : c
+        )
+      );
+    },
+    []
+  );
 
-  const handleBack = useCallback(() => setActiveConvId(null), []);
-  const handleOpenCreate = useCallback(() => setShowCreate(true), []);
-  const handleCloseCreate = useCallback(() => setShowCreate(false), []);
+  const handleBack = useCallback(
+    () => setActiveConvId(null),
+    []
+  );
+
+  const handleOpenCreate = useCallback(
+    () => setShowCreate(true),
+    []
+  );
+
+  const handleCloseCreate = useCallback(
+    () => setShowCreate(false),
+    []
+  );
+
   const handleSelectConversation = useCallback(
     (c) => {
       setSessionNotice('');
@@ -150,6 +248,7 @@ function ChatApp() {
     },
     [setSessionNotice]
   );
+
   const handlePasswordChangeRequired = useCallback(() => {
     window.location.reload();
   }, []);
@@ -158,11 +257,17 @@ function ChatApp() {
     async (peerUserId) => {
       const data = await createDirectApi(peerUserId);
       const conv = data.conversation;
+
       setSessionNotice('');
+
       setConversations((prev) => {
         const exists = prev.some((c) => c.id === conv.id);
-        return exists ? prev.map((c) => (c.id === conv.id ? conv : c)) : [conv, ...prev];
+
+        return exists
+          ? prev.map((c) => (c.id === conv.id ? conv : c))
+          : [conv, ...prev];
       });
+
       setActiveConvId(conv.id);
     },
     [setSessionNotice]
@@ -172,6 +277,7 @@ function ChatApp() {
     async (name, memberIds) => {
       const data = await createGroupApi(name, memberIds);
       const conv = data.conversation;
+
       setSessionNotice('');
       setConversations((prev) => [conv, ...prev]);
       setActiveConvId(conv.id);
@@ -193,36 +299,72 @@ function ChatApp() {
             </span>
             <span>Chatio</span>
           </div>
-          <span className={`status-pill ${online ? '' : 'offline'}`}>
-            <span className="status-dot" />
-            {online ? 'Đang hoạt động' : 'Ngoại tuyến'}
-          </span>
         </div>
 
         <div className="top-bar-right">
-          <div className="user-chip">
-            <span className="user-avatar">{user.username.slice(0, 1).toUpperCase()}</span>
-            <span>{user.username}</span>
-          </div>
-          {user.role === 'admin' && (
-            <button
-              type="button"
-              className="secondary-btn small"
-              onClick={() => { window.location.href = '/admin/users'; }}
-            >
-              Quản lý người dùng
-            </button>
-          )}
-          <button type="button" className="secondary-btn small" onClick={() => logout()}>
-            Đăng xuất
-          </button>
+          <details className="account-dropdown" ref={accountMenuRef}>
+            <summary className="user-chip account-dropdown-trigger">
+              <span className="user-avatar">
+                {user.username.slice(0, 1).toUpperCase()}
+              </span>
+              <span>{user.username}</span>
+              <span className="account-dropdown-arrow" aria-hidden="true">
+                ▾
+              </span>
+            </summary>
+
+            <div className="account-dropdown-panel">
+              <button
+                type="button"
+                className="account-dropdown-item"
+                onClick={() => {
+                  window.location.href = '/account';
+                }}
+              >
+                Cài đặt tài khoản
+              </button>
+
+              {user.role === 'admin' && (
+                <button
+                  type="button"
+                  className="account-dropdown-item"
+                  onClick={() => {
+                    window.location.href = '/admin/users';
+                  }}
+                >
+                  Quản lý người dùng
+                </button>
+              )}
+
+              <div className="account-dropdown-divider" />
+
+              <button
+                type="button"
+                className="account-dropdown-item logout-item"
+                onClick={() => {
+                  if (accountMenuRef.current) accountMenuRef.current.open = false;
+                  void logout();
+                }}
+              >
+                Đăng xuất
+              </button>
+            </div>
+          </details>
         </div>
       </header>
-
       {sessionNotice && (
-        <div className="banner info" style={{ margin: '10px 14px 0' }}>
+        <div
+          className="banner info"
+          style={{ margin: '10px 14px 0' }}
+        >
           <span>{sessionNotice}</span>
-          <button type="button" onClick={() => setSessionNotice('')}>×</button>
+
+          <button
+            type="button"
+            onClick={() => setSessionNotice('')}
+          >
+            ×
+          </button>
         </div>
       )}
 
@@ -238,19 +380,27 @@ function ChatApp() {
           }}
         >
           <span>
-            Tài khoản của bạn chưa xác minh email. Vui lòng xác minh để dùng tính năng khôi phục mật khẩu.
+            Tài khoản của bạn chưa xác minh email.
+            Vui lòng xác minh để dùng tính năng khôi phục mật khẩu.
           </span>
+
           <button
             type="button"
             className="secondary-btn small"
-            onClick={() => { window.location.href = '/verify-email'; }}
+            onClick={() => {
+              window.location.href = '/verify-email';
+            }}
           >
             Xác minh ngay
           </button>
         </div>
       )}
 
-      <div className={`chat-main ${activeConversation ? 'has-active' : ''}`}>
+      <div
+        className={`chat-main ${
+          activeConversation ? 'has-active' : ''
+        }`}
+      >
         <ConversationList
           conversations={conversations}
           loading={loadingConvs}
@@ -271,13 +421,17 @@ function ChatApp() {
             availableUsers={availableUsers}
             onBack={handleBack}
             onAccessRevoked={handleAccessRevoked}
-            onPasswordChangeRequired={handlePasswordChangeRequired}
+            onPasswordChangeRequired={
+              handlePasswordChangeRequired
+            }
             onMembersChanged={handleMembersChanged}
           />
         ) : (
           <main className="chat-window placeholder-pane">
             <div className="empty-state">
-              Chọn một hội thoại bên trái hoặc bấm <strong>+ Hội thoại mới</strong> để bắt đầu nhắn tin.
+              Chọn một hội thoại bên trái hoặc bấm{' '}
+              <strong>+ Hội thoại mới</strong>{' '}
+              để bắt đầu nhắn tin.
             </div>
           </main>
         )}
@@ -298,18 +452,31 @@ function ChatApp() {
 
 function Gate() {
   const { user, initializing } = useAuth();
+
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
 
   if (initializing) {
-    return <div className="auth-page">Đang kiểm tra phiên đăng nhập...</div>;
+    return (
+      <div className="auth-page">
+        Đang kiểm tra phiên đăng nhập...
+      </div>
+    );
   }
 
   if (path === '/verify-email') {
+    if (!user) return <LoginPage />;
+
+    if (user.mustChangePassword) {
+      return <ChangePasswordPage />;
+    }
+
     return (
       <VerifyEmailPage
         initialToken={params.get('token') || ''}
-        onBack={() => { window.location.href = '/'; }}
+        onBack={() => {
+          window.location.href = '/';
+        }}
       />
     );
   }
@@ -318,25 +485,69 @@ function Gate() {
     return (
       <ResetPasswordPage
         initialToken={params.get('token') || ''}
-        onDone={() => { window.location.href = '/'; }}
+        onDone={() => {
+          window.location.href = '/';
+        }}
       />
     );
   }
 
   if (path === '/forgot-password') {
-    return <ForgotPasswordPage onBack={() => { window.location.href = '/'; }} />;
+    return (
+      <ForgotPasswordPage
+        onBack={() => {
+          window.location.href = '/';
+        }}
+      />
+    );
+  }
+
+  if (path === '/account') {
+    if (!user) return <LoginPage />;
+
+    if (user.mustChangePassword) {
+      return <ChangePasswordPage />;
+    }
+
+    return <AccountSettingsPage />;
+  }
+
+  if (path === '/change-password') {
+    if (!user) return <LoginPage />;
+
+    return <ChangePasswordPage />;
   }
 
   if (path === '/admin/users') {
     if (!user) return <LoginPage />;
-    if (user.role !== 'admin') {
-      return <div className="auth-page">Bạn không có quyền truy cập trang quản trị.</div>;
+
+    if (user.mustChangePassword) {
+      return <ChangePasswordPage />;
     }
-    return <AdminUsersPage onBack={() => { window.location.href = '/'; }} />;
+
+    if (user.role !== 'admin') {
+      return (
+        <div className="auth-page">
+          Bạn không có quyền truy cập trang quản trị.
+        </div>
+      );
+    }
+
+    return (
+      <AdminUsersPage
+        onBack={() => {
+          window.location.href = '/';
+        }}
+      />
+    );
   }
 
   if (!user) return <LoginPage />;
-  if (user.mustChangePassword) return <ChangePasswordPage />;
+
+  if (user.mustChangePassword) {
+    return <ChangePasswordPage />;
+  }
+
   return <ChatApp />;
 }
 

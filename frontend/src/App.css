@@ -1117,3 +1117,463 @@
   .admin-list-tools { flex-direction: column; padding: 0 18px 18px; }
   .admin-filter { justify-content: space-between; }
 }
+
+/* =================================
+   ACCOUNT SETTINGS PAGE
+================================= */
+
+.settings-page {
+  min-height: 100vh;
+  width: 100%;
+  background: #f0f4f8;
+  color: #0f172a;
+}
+
+/* Thanh tiêu đề */
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 70px;
+  padding: 14px 32px;
+  background: linear-gradient(
+    135deg,
+    #eff6ff 0%,
+    #dbeafe 100%
+  );
+  border-bottom: 1px solid #bfdbfe;
+  box-shadow: 0 2px 8px rgba(0, 104, 255, 0.08);
+}
+
+.settings-brand {
+  font-size: 24px;
+  font-weight: 700;
+  color: #0068ff;
+}
+
+.settings-header-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e3a8a;
+}
+
+/* Nội dung chính */
+
+.settings-main {
+  width: 100%;
+  padding: 30px 32px;
+}
+
+.settings-heading {
+  margin-bottom: 24px;
+}
+
+.settings-heading h1 {
+  margin: 0 0 8px;
+  color: #1e3a8a;
+  font-size: 28px;
+}
+
+.settings-heading p {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+}
+
+/* Chia hai cột */
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.settings-sidebar,
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* Các khung trắng */
+
+.settings-card {
+  width: 100%;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+}
+
+.settings-card h2 {
+  margin: 0 0 20px;
+  font-size: 19px;
+  color: #1e3a8a;
+}
+
+.settings-card-header {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.settings-card-header h2 {
+  margin-bottom: 6px;
+}
+
+.settings-card-header p {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+}
+
+/* Avatar và thông tin tài khoản */
+
+.settings-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.settings-avatar {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #dbeafe;
+  color: #0068ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.settings-profile h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.settings-role {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 5px 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Các dòng thông tin */
+
+.settings-info-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 14px;
+}
+
+.settings-info-row > span:first-child {
+  color: #64748b;
+}
+
+.settings-info-row strong {
+  overflow-wrap: anywhere;
+}
+
+/* Trạng thái xác minh */
+
+.settings-status {
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-status.verified {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.settings-status.unverified {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.settings-full-btn {
+  width: 100%;
+  margin-top: 20px;
+}
+
+/* Form thay đổi email */
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 720px;
+  margin-top: 24px;
+}
+
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.settings-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 13px 15px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  outline: none;
+}
+
+.settings-form input:focus {
+  background: #ffffff;
+  border-color: #0068ff;
+  box-shadow: 0 0 0 3px rgba(0, 104, 255, 0.12);
+}
+
+.settings-form-footer {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.settings-form-footer button {
+  min-width: 160px;
+}
+
+/* Khung bảo mật */
+
+.settings-security-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 20px;
+}
+
+.settings-security-row h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.settings-security-row p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.settings-security-row button {
+  white-space: nowrap;
+}
+
+/* Thông báo */
+
+.settings-main > .banner {
+  margin: 0 0 20px;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-main {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .settings-header {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .settings-header-title {
+    display: none;
+  }
+
+  .settings-main {
+    padding: 14px;
+  }
+
+  .settings-heading h1 {
+    font-size: 23px;
+  }
+
+  .settings-card {
+    padding: 18px;
+  }
+
+  .settings-security-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .settings-security-row button,
+  .settings-form-footer button {
+    width: 100%;
+  }
+}
+/* Account navigation and compact settings actions */
+.account-dropdown {
+  position: relative;
+}
+
+.account-dropdown-trigger {
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  gap: 10px;
+  padding: 5px 12px 5px 5px;
+}
+
+.account-dropdown-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.account-dropdown-trigger:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.account-dropdown-trigger:focus-visible {
+  outline: 2px solid #0068ff;
+  outline-offset: 3px;
+}
+
+.account-dropdown-arrow {
+  font-size: 14px;
+  color: #64748b;
+  transition: transform 0.15s ease;
+}
+
+.account-dropdown[open] .account-dropdown-arrow {
+  transform: rotate(180deg);
+}
+
+.account-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(230px, calc(100vw - 28px));
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+  z-index: 1000;
+}
+
+.account-dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.account-dropdown-item:hover,
+.account-dropdown-item:focus-visible {
+  background: #eff6ff;
+  color: #0068ff;
+}
+
+.account-dropdown-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: #e2e8f0;
+}
+
+.account-dropdown-item.logout-item {
+  color: #dc2626;
+}
+
+.account-dropdown-item.logout-item:hover,
+.account-dropdown-item.logout-item:focus-visible {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.settings-grid {
+  align-items: start;
+}
+
+.settings-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  width: 100%;
+  padding: 18px 20px;
+  background: #f8fafc;
+  color: #1e3a8a;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-action-btn:hover:not(:disabled),
+.settings-action-btn:focus-visible {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #0068ff;
+}
+
+.settings-action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.settings-inline-form {
+  max-width: none;
+  margin: 0 0 8px;
+  padding: 18px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.settings-inline-form .settings-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+

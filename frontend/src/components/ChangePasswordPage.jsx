@@ -3,11 +3,14 @@ import { useAuth } from '../context/AuthContext';
 
 export default function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const mustChangePassword = user?.mustChangePassword;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,18 +20,23 @@ export default function ChangePasswordPage() {
       setError('Mật khẩu mới phải tối thiểu 15 ký tự.');
       return;
     }
+
     if (newPassword === currentPassword) {
       setError('Mật khẩu mới phải khác mật khẩu hiện tại.');
       return;
     }
+
     if (newPassword !== confirmPassword) {
       setError('Xác nhận mật khẩu mới không khớp.');
       return;
     }
 
     setSubmitting(true);
+
     try {
       await changePassword(currentPassword, newPassword);
+
+      window.location.replace('/');
     } catch (err) {
       setError(err.message || 'Đổi mật khẩu thất bại');
     } finally {
@@ -39,12 +47,23 @@ export default function ChangePasswordPage() {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h1>Đổi mật khẩu lần đầu</h1>
+        <h1>
+          {mustChangePassword
+            ? 'Đổi mật khẩu lần đầu'
+            : 'Đổi mật khẩu'}
+        </h1>
+
         <p className="auth-subtitle">
-          Tài khoản <strong>{user?.username}</strong> cần đổi mật khẩu trước khi sử dụng Chatio.
+          {mustChangePassword
+            ? 'Bạn cần đổi mật khẩu trước khi sử dụng Chatio.'
+            : 'Thay đổi mật khẩu để bảo vệ tài khoản của bạn.'}
         </p>
 
-        {error && <div className="banner error">{error}</div>}
+        {error && (
+          <div className="banner error">
+            {error}
+          </div>
+        )}
 
         <label>
           Mật khẩu hiện tại
@@ -52,8 +71,11 @@ export default function ChangePasswordPage() {
             type="password"
             autoComplete="current-password"
             value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
+            onChange={(e) => {
+              setCurrentPassword(e.target.value);
+            }}
             required
+            maxLength={256}
             disabled={submitting}
           />
         </label>
@@ -64,8 +86,12 @@ export default function ChangePasswordPage() {
             type="password"
             autoComplete="new-password"
             value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
+            onChange={(e) => {
+              setNewPassword(e.target.value);
+            }}
             required
+            minLength={15}
+            maxLength={256}
             disabled={submitting}
           />
         </label>
@@ -76,16 +102,45 @@ export default function ChangePasswordPage() {
             type="password"
             autoComplete="new-password"
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+            }}
             required
+            minLength={15}
+            maxLength={256}
             disabled={submitting}
           />
         </label>
 
-        <button type="submit" className="primary-btn" disabled={submitting}>
-          {submitting ? 'Đang cập nhật...' : 'Đổi mật khẩu'}
+        <button
+          type="submit"
+          className="primary-btn"
+          disabled={submitting}
+        >
+          {submitting
+            ? 'Đang cập nhật...'
+            : 'Đổi mật khẩu'}
         </button>
-        <button type="button" className="secondary-btn" onClick={() => logout()}>
+
+        {!mustChangePassword && (
+          <button
+            type="button"
+            className="secondary-btn"
+            disabled={submitting}
+            onClick={() => {
+              window.location.href = '/account';
+            }}
+          >
+            Quay lại cài đặt
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="secondary-btn"
+          onClick={() => logout()}
+          disabled={submitting}
+        >
           Đăng xuất
         </button>
       </form>
