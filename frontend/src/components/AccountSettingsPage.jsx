@@ -272,7 +272,7 @@ export default function AccountSettingsPage() {
                     className="settings-action-btn"
                     disabled={submitting}
                     onClick={() => {
-                      window.location.href = '/verify-email';
+                      window.location.href = '/verify-email?send=1';
                     }}
                   >
                     <span>Xác minh email</span>

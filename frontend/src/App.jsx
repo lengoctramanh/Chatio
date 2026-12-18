@@ -389,7 +389,7 @@ function ChatApp() {
             type="button"
             className="secondary-btn small"
             onClick={() => {
-              window.location.href = '/verify-email';
+              window.location.href = '/verify-email?send=1';
             }}
           >
             Xác minh ngay
@@ -482,7 +482,7 @@ function Gate() {
         </div>
       );
     }
-    return <VerifyEmailPage required initialToken={path === '/verify-email' ? params.get('token') || '' : ''} />;
+    return <VerifyEmailPage required initialToken={path === '/verify-email' ? params.get('token') || '' : ''} autoSend={path === '/verify-email' && params.get('send') === '1'} />;
   }
 
   if (path === '/verify-email') {
@@ -495,6 +495,7 @@ function Gate() {
     return (
       <VerifyEmailPage
         initialToken={params.get('token') || ''}
+        autoSend={params.get('send') === '1'}
         onBack={() => {
           window.location.href = '/';
         }}

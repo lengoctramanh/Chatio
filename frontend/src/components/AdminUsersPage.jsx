@@ -32,6 +32,10 @@ export default function AdminUsersPage({ onBack }) {
 
   const handleCreate = async (event) => {
     event.preventDefault();
+    if (!email.trim()) {
+      setError('Vui lòng nhập email doanh nghiệp.');
+      return;
+    }
     setError('');
     setMessage('');
     setSubmitting(true);
@@ -102,7 +106,7 @@ export default function AdminUsersPage({ onBack }) {
                 <label htmlFor="admin-new-username">Tên đăng nhập
                   <input id="admin-new-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Ví dụ: baoan" autoComplete="off" minLength={3} maxLength={50} required disabled={submitting} />
                 </label>
-                <label htmlFor="admin-new-email">Email doanh nghiệp (*)
+                <label htmlFor="admin-new-email">Email doanh nghiệp (bắt buộc)
                   <input id="admin-new-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@congty.com" autoComplete="off" maxLength={254} required disabled={submitting} />
                 </label>
                 <label htmlFor="admin-new-password">Mật khẩu khởi tạo
