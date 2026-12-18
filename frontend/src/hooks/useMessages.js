@@ -3,6 +3,7 @@ import { ApiError } from '../api/client';
 import { listMessagesApi, sendMessageApi } from '../api/conversations';
 import { getSocket } from '../socket/socketClient';
 import { createClientMsgId } from '../utils/uuid';
+import { uploadFileApi } from '../api/files';
 
 function mergeMessages(existing, incomingList) {
   const map = new Map();
@@ -327,6 +328,22 @@ export function useMessages({
     [sendWithClientMsgId]
   );
 
+  const sendFile = useCallback(async (file, clientMsgId) => {
+    try {
+      const result = await uploadFileApi(conversationId, file, clientMsgId);
+      if (activeConversationRef.current === conversationId && result?.message) {
+        mergeIncomingMessage(result.message);
+      }
+      return result;
+    } catch (err) {
+      handleAuthzError(err);
+      if (err instanceof ApiError && err.status === 429) {
+        setRateLimitUntil(Date.now() + (err.retryAfter || 60) * 1000);
+      }
+      throw err;
+    }
+  }, [conversationId, handleAuthzError, mergeIncomingMessage]);
+
   const retryMessage = useCallback(
     async (failedMsg) => {
       await sendWithClientMsgId({
@@ -347,6 +364,7 @@ export function useMessages({
     rateLimitUntil,
     loadMore,
     sendMessage,
+    sendFile,
     retryMessage,
     mergeIncomingMessage,
     reload: loadInitial,

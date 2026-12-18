@@ -1,0 +1,68 @@
+.message-input-form .file-picker-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  gap: 5px;
+}
+
+.message-input-form input[type="text"] { min-width: 0; }
+.message-input-form input[type="file"][hidden] { display: none; }
+
+.file-attachment {
+  min-width: 0;
+  max-width: min(100%, 420px);
+  padding: 10px;
+  margin: 4px 0;
+  color: #1e3a8a;
+  background: #f8fafc;
+  border: 1px solid #bfdbfe;
+  border-radius: 11px;
+}
+
+.file-attachment-row, .file-draft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.file-type-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 42px;
+  background: #dbeafe;
+  color: #1769e8;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.file-attachment-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-attachment-info strong { font-size: .87rem; }
+.file-attachment-info span { font-size: .76rem; color: #64748b; }
+.file-download-btn { flex-shrink: 0; white-space: nowrap; }
+.file-attachment-error { display: block; margin-top: 6px; color: #b91c1c; font-size: .8rem; overflow-wrap: anywhere; }
+.file-draft {
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-top: 1px solid #dbeafe;
+  background: #eff6ff;
+  color: #1e293b;
+  flex-shrink: 0;
+}
+.file-draft .file-attachment-info { flex-basis: 180px; }
+.file-draft-error { padding: 6px 14px; margin: 0; color: #b91c1c; font-size: .82rem; }
+
+@media (max-width: 600px) {
+  .file-picker-label { display: none; }
+  .file-attachment-row { flex-wrap: wrap; }
+  .file-download-btn { margin-left: auto; }
+}
