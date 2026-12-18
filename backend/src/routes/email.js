@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { requireAuth, requireCsrf } from '../middleware/auth.js';
+import { requireEmailAccess, requireCsrf } from '../middleware/auth.js';
+import { clearSessionCookie } from '../lib/sessions.js';
+import { disconnectRevokedUserSockets } from '../realtime/socketServer.js';
 import { requireJsonBody } from '../middleware/sameOrigin.js';
 import { sendError } from '../lib/httpError.js';
 import { consumeRecoveryLimit } from '../lib/recoveryLimiter.js';
@@ -13,7 +15,7 @@ export const emailRouter = Router();
 
 emailRouter.post(
   '/email/send-verification',
-  requireAuth,
+  requireEmailAccess,
   requireCsrf,
   requireJsonBody,
   async (req, res) => {
@@ -49,7 +51,7 @@ emailRouter.post(
 
 emailRouter.post(
   '/email/verify',
-  requireAuth,
+  requireEmailAccess,
   requireCsrf,
   requireJsonBody,
   async (req, res) => {
@@ -81,7 +83,7 @@ emailRouter.post(
 
 emailRouter.post(
   '/email/change',
-  requireAuth,
+  requireEmailAccess,
   requireCsrf,
   requireJsonBody,
   async (req, res) => {
@@ -123,9 +125,9 @@ emailRouter.post(
         );
       }
 
-      return res.json({
-        message: 'Đã thay đổi email. Vui lòng xác minh email mới.',
-      });
+      await disconnectRevokedUserSockets(req.app, req.user.id);
+      clearSessionCookie(res);
+      return res.json({ message: 'Đã thay đổi email. Vui lòng đăng nhập lại và xác minh email mới.' });
     } catch (error) {
       if (
         error.code === '23505' &&

@@ -156,6 +156,13 @@ function waitForEvent(client, event, predicate = () => true, timeoutMs = 4000) {
   });
 }
 
+test('Admin chưa xác minh email không thể kết nối Socket.IO', async () => {
+  const admin = await loginUser('admin', { role: 'admin' });
+  await pool.query('UPDATE users SET email_verified_at = NULL WHERE id = $1', [admin.id]);
+  const error = await waitConnectError(connectSocket(admin));
+  assert.equal(error.message, 'ADMIN_EMAIL_VERIFICATION_REQUIRED');
+});
+
 test('2 tài khoản chat realtime qua Socket.IO (chat riêng & chat nhóm) và không tin senderId giả mạo', async () => {
   const alice = await loginUser('alice_rt');
   const bob = await loginUser('bob_rt');

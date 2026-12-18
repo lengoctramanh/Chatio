@@ -475,7 +475,7 @@ function Gate() {
       <VerifyEmailPage
         initialToken={params.get('token') || ''}
         onBack={() => {
-          window.location.href = '/';
+          window.location.href = user.role === 'admin' && !user.emailVerified ? '/account' : '/';
         }}
       />
     );
@@ -516,6 +516,16 @@ function Gate() {
     if (!user) return <LoginPage />;
 
     return <ChangePasswordPage />;
+  }
+
+  if (user?.role === 'admin' && !user.emailVerified && !user.mustChangePassword) {
+    if (!user.email) return <AccountSettingsPage />;
+    return (
+      <VerifyEmailPage
+        initialToken={params.get('token') || ''}
+        onBack={() => { window.location.href = '/account'; }}
+      />
+    );
   }
 
   if (path === '/admin/users') {

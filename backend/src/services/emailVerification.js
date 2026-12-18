@@ -4,8 +4,9 @@ import { writeAudit } from '../lib/audit.js';
 import { generateToken, hashToken } from '../lib/emailTokens.js';
 import { normalizeEmail } from '../lib/emailAddress.js';
 import { verifyPassword } from '../lib/passwords.js';
-import { issueInitialRecoveryCodes } from './adminRecovery.js';
+import { invalidateRecoveryCodes, issueInitialRecoveryCodes } from './adminRecovery.js';
 import { invalidateResetTokens } from './passwordRecovery.js';
+import { revokeAllUserSessions } from '../lib/sessions.js';
 import { mailer } from './mailer.js';
 
 export const sendVerification = async ({
@@ -139,7 +140,7 @@ export const changeEmail = async ({
 
   const result = await withTransaction(async (client) => {
     const { rows: [user] } = await client.query(
-      `SELECT email, email_verified_at, password_hash,
+      `SELECT email, email_verified_at, password_hash, global_role,
               status, must_change_password
        FROM users
        WHERE id = $1
@@ -175,6 +176,10 @@ export const changeEmail = async ({
     );
 
     await invalidateResetTokens(userId, client);
+    if (user.global_role === 'admin') {
+      await invalidateRecoveryCodes(userId, client);
+    }
+    await revokeAllUserSessions(userId, client);
 
     await writeAudit({
       actorUserId: userId,

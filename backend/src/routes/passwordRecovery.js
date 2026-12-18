@@ -14,6 +14,7 @@ import { regenerateRecoveryCodes } from '../services/adminRecovery.js';
 import {
   FORGOT_PASSWORD_MESSAGE,
   requestPasswordReset,
+  getResetPasswordOptions,
   resetPassword,
 } from '../services/passwordRecovery.js';
 
@@ -35,6 +36,19 @@ passwordRecoveryRouter.post(
     return res.json({
       message: FORGOT_PASSWORD_MESSAGE,
     });
+  }
+);
+
+passwordRecoveryRouter.post(
+  '/reset-password/options',
+  requireJsonBody,
+  async (req, res) => {
+    const options = await getResetPasswordOptions(req.body?.token);
+    if (!options) {
+      return sendError(res, 400, 'INVALID_RESET_CREDENTIALS',
+        'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn');
+    }
+    return res.json(options);
   }
 );
 

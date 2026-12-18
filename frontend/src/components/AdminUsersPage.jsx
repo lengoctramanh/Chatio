@@ -6,6 +6,7 @@ export default function AdminUsersPage({ onBack }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -34,10 +35,16 @@ export default function AdminUsersPage({ onBack }) {
     event.preventDefault();
     setError('');
     setMessage('');
+    if (!email.trim()) {
+      setEmailError('Vui lòng nhập email.');
+      document.getElementById('admin-new-email')?.focus();
+      return;
+    }
+    setEmailError('');
     setSubmitting(true);
     try {
       const result = await registerUserApi({
-        username: username.trim(), password, email: email.trim() || undefined,
+        username: username.trim(), password, email: email.trim(),
       });
       setMessage(`Đã tạo tài khoản ${result.user?.username || username}. Hãy gửi mật khẩu khởi tạo qua kênh riêng.`);
       setUsername('');
@@ -102,8 +109,9 @@ export default function AdminUsersPage({ onBack }) {
                 <label htmlFor="admin-new-username">Tên đăng nhập
                   <input id="admin-new-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Ví dụ: baoan" autoComplete="off" minLength={3} maxLength={50} required disabled={submitting} />
                 </label>
-                <label htmlFor="admin-new-email">Email <span className="admin-optional">(không bắt buộc)</span>
-                  <input id="admin-new-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@congty.com" autoComplete="off" disabled={submitting} />
+                <label htmlFor="admin-new-email">Email
+                  <input id="admin-new-email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); if (emailError) setEmailError(''); }} placeholder="ten@congty.com" autoComplete="off" aria-invalid={Boolean(emailError)} aria-describedby={emailError ? 'admin-new-email-error' : undefined} disabled={submitting} />
+                  {emailError && <span id="admin-new-email-error" className="admin-field-error" role="alert">{emailError}</span>}
                 </label>
                 <label htmlFor="admin-new-password">Mật khẩu khởi tạo
                   <input id="admin-new-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Tối thiểu 15 ký tự" autoComplete="new-password" minLength={15} maxLength={256} required disabled={submitting} />

@@ -49,9 +49,13 @@ const INVALID_LOGIN_MESSAGE = 'Thông tin đăng nhập không chính xác';
 authRouter.post('/register', requireAuth, requireRole('admin'), requireCsrf, requireJsonBody, async (req, res) => {
   const { username, password, role = 'user', email } = req.body ?? {};
 
-  const normalizedEmail = email == null ? null : normalizeEmail(email);
+  if (typeof email !== 'string' || !email.trim()) {
+    return sendError(res, 400, 'VALIDATION_ERROR', 'Vui lòng nhập email');
+  }
 
-  if (email != null && normalizedEmail === null) {
+  const normalizedEmail = normalizeEmail(email);
+
+  if (normalizedEmail === null) {
     return sendError(res, 400, 'VALIDATION_ERROR', 'Email không hợp lệ');
   }
 

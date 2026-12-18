@@ -4,280 +4,122 @@ import { changeEmailApi } from '../api/authExtra';
 
 export default function AccountSettingsPage() {
   const { user } = useAuth();
-
-  const [email, setEmail] = useState(user.email || '');
-  const [verified, setVerified] = useState(user.emailVerified);
+  const email = user.email || '';
+  const verified = Boolean(user.emailVerified);
   const [newEmail, setNewEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
 
-  const roleName = user.role === 'admin'
-    ? 'Quản trị viên'
-    : 'Người dùng';
+  const roleName = user.role === 'admin' ? 'Quản trị viên' : 'Người dùng';
 
-  const handleChangeEmail = async (e) => {
-    e.preventDefault();
-
+  const closeEmailForm = () => {
+    setShowEmailForm(false);
+    setNewEmail('');
+    setCurrentPassword('');
     setError('');
-    setMessage('');
+  };
+
+  const handleChangeEmail = async (event) => {
+    event.preventDefault();
+    setError('');
     setSubmitting(true);
-
     try {
-      const result = await changeEmailApi({
-        newEmail: newEmail.trim(),
-        currentPassword,
-      });
-
-      setEmail(newEmail.trim().toLowerCase());
-      setVerified(false);
-      setNewEmail('');
-      setCurrentPassword('');
-      setShowEmailForm(false);
-
-      setMessage(
-        result.message ||
-        'Đã thay đổi email. Vui lòng xác minh email mới.'
-      );
+      await changeEmailApi({ newEmail: newEmail.trim(), currentPassword });
+      window.location.href = '/?notice=email-changed';
     } catch (err) {
-      setError(err.message || 'Không thể thay đổi email');
+      setError(err.message || 'Không thể thay đổi email.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="settings-page">
-
-      {/* Thanh tiêu đề */}
-      <header className="top-bar settings-top-bar">
-
-        <div className="top-bar-left">
-          <div className="brand">
-
-            <span className="brand-logo">
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-              </svg>
-            </span>
-
+    <div className="account-page">
+      <header className="account-topbar">
+        <div className="account-topbar-inner">
+          <div className="account-brand">
+            <span className="account-brand-mark" aria-hidden="true">C</span>
             <span>Chatio</span>
           </div>
-
+          <a className="account-back" href="/">← Về trang chủ</a>
         </div>
-
-        <div className="top-bar-right">
-          <button
-            type="button"
-            className="secondary-btn small"
-            onClick={() => {
-              window.location.href = '/';
-            }}
-          >
-            ← Trang chủ
-          </button>
-        </div>
-
       </header>
 
-      <main className="settings-main">
-
-        <div className="settings-heading">
-          <h1>Cài đặt tài khoản</h1>
+      <main className="account-container">
+        <div className="account-heading">
+          <h1>Thông tin & bảo mật</h1>
         </div>
 
-        {message && (
-          <div className="banner info" role="status">
-            {message}
-          </div>
-        )}
-
-        {error && (
-          <div className="banner error" role="alert">
-            {error}
-          </div>
-        )}
-
-        <div className="settings-grid">
-
-          {/* CỘT TRÁI: CHỈ HIỂN THỊ THÔNG TIN */}
-          <aside className="settings-sidebar">
-
-            <section className="settings-card">
-              <h2>Thông tin tài khoản</h2>
-
-
-              <div className="settings-info-row">
-                <span>Tên đăng nhập</span>
-                <strong>{user.username}</strong>
+        <div className="account-grid">
+          <aside className="account-profile-card" aria-labelledby="account-profile-title">
+            <div className="account-profile-top">
+              <div className="account-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</div>
+              <div>
+                <h2 id="account-profile-title">{user.username}</h2>
+                <span className="account-role">{roleName}</span>
               </div>
-
-              <div className="settings-info-row">
-                <span>Vai trò</span>
-                <strong>{roleName}</strong>
-              </div>
-
-              <div className="settings-info-row">
-                <span>Email</span>
-                <strong>
-                  {email || 'Chưa thiết lập'}
-                </strong>
-              </div>
-
-              <div className="settings-info-row">
-                <span>Trạng thái email</span>
-
-                <span
-                  className={`settings-status ${
-                    verified ? 'verified' : 'unverified'
-                  }`}
-                >
-                  {verified
-                    ? 'Đã xác minh'
-                    : 'Chưa xác minh'}
+            </div>
+            <div className="account-detail"><span>Tên đăng nhập</span><strong>{user.username}</strong></div>
+            <div className="account-detail"><span>Email hiện tại</span><strong>{email || 'Chưa thêm email'}</strong></div>
+            <div className="account-detail"><span>Trạng thái email</span>
+              {email ? (
+                <span className={`account-state ${verified ? 'verified' : 'pending'}`}>
+                  {verified ? 'Đã xác minh' : 'Chưa xác minh'}
                 </span>
-              </div>
-
-            </section>
-
+              ) : <span className="account-state empty">Chưa thiết lập</span>}
+            </div>
           </aside>
 
-          {/* CỘT PHẢI: CÁC CHỨC NĂNG */}
-          <div className="settings-content">
-            <section className="settings-card">
-
-              <h2>Quản lý tài khoản</h2>
-
-              <div className="settings-action-list">
-
-                <button
-                  type="button"
-                  className="settings-action-btn"
-                  disabled={submitting}
-                  aria-expanded={showEmailForm}
-                  onClick={() => {
-                    if (showEmailForm) {
-                      setCurrentPassword('');
-                      setNewEmail('');
-                      setError('');
-                    }
-                    setShowEmailForm(!showEmailForm);
-                  }}
-                >
-                  <span>Thay đổi email</span>
-                  <span>{showEmailForm ? '⌄' : '›'}</span>
-                </button>
-
-                {showEmailForm && (
-                  <form
-                    className="settings-form settings-inline-form"
-                    onSubmit={handleChangeEmail}
-                  >
-
-                    <label>
-                      Email mới
-                      <input
-                        type="email"
-                        placeholder="Nhập email mới"
-                        value={newEmail}
-                        onChange={(e) => {
-                          setNewEmail(e.target.value);
-                        }}
-                        required
-                        maxLength={254}
-                        disabled={submitting}
-                      />
-                    </label>
-
-                    <label>
-                      Mật khẩu hiện tại
-                      <input
-                        type="password"
-                        autoComplete="current-password"
-                        value={currentPassword}
-                        onChange={(e) => {
-                          setCurrentPassword(e.target.value);
-                        }}
-                        required
-                        maxLength={256}
-                        disabled={submitting}
-                      />
-                    </label>
-
-                    <div className="settings-form-footer">
-
-                      <button
-                        type="submit"
-                        className="primary-btn"
-                        disabled={submitting}
-                      >
-                        {submitting
-                          ? 'Đang xử lý...'
-                          : 'Lưu thay đổi'}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        disabled={submitting}
-                        onClick={() => {
-                          setShowEmailForm(false);
-                          setNewEmail('');
-                          setCurrentPassword('');
-                          setError('');
-                        }}
-                      >
-                        Hủy
-                      </button>
-
-                    </div>
-
-                  </form>
-                )}
-
-                {email && !verified && (
-                  <button
-                    type="button"
-                    className="settings-action-btn"
-                    disabled={submitting}
-                    onClick={() => {
-                      window.location.href = '/verify-email';
-                    }}
-                  >
-                    <span>Xác minh email</span>
-                    <span>›</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className="settings-action-btn"
-                  disabled={submitting}
-                  onClick={() => {
-                    window.location.href = '/change-password';
-                  }}
-                >
-                  <span>Đổi mật khẩu</span>
-                  <span>›</span>
-                </button>
-
+          <div className="account-settings-column">
+            <section className="account-card" aria-labelledby="account-email-title">
+              <div className="account-card-heading">
+                <span className="account-card-icon mail" aria-hidden="true">✉</span>
+                <div><h2 id="account-email-title">Địa chỉ email</h2></div>
               </div>
+              <div className="account-email-current">
+                <div><span>Email đang sử dụng</span><strong>{email || 'Chưa có email'}</strong></div>
+                {email && <span className={`account-state ${verified ? 'verified' : 'pending'}`}>{verified ? 'Đã xác minh' : 'Cần xác minh'}</span>}
+              </div>
+              {email && !verified && <div className="account-callout">
+                <div><strong>Hoàn tất xác minh email</strong><p>Bấm xác minh để nhận liên kết qua email.</p></div>
+                <a href="/verify-email">Xác minh email →</a>
+              </div>}
+              {!showEmailForm ? (
+                <button type="button" className="account-outline-button" onClick={() => { setError(''); setShowEmailForm(true); }}>
+                  {email ? 'Thay đổi email' : 'Thêm email'}
+                </button>
+              ) : (
+                <form className="account-email-form" onSubmit={handleChangeEmail}>
+                  <div className="account-form-title"><h3>{email ? 'Thay đổi email' : 'Thêm email'}</h3><p>Nhập mật khẩu hiện tại để xác nhận đây là tài khoản của bạn.</p></div>
+                  {error && <div className="account-notice error" role="alert">{error}</div>}
+                  <label htmlFor="account-new-email">Email mới
+                    <input id="account-new-email" type="email" autoComplete="email" placeholder="ten@congty.com" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} required maxLength={254} disabled={submitting} />
+                  </label>
+                  <label htmlFor="account-current-password">Mật khẩu hiện tại
+                    <input id="account-current-password" type="password" autoComplete="current-password" placeholder="Nhập mật khẩu của bạn" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required maxLength={256} disabled={submitting} />
+                  </label>
+                  <p className="account-form-hint">Sau khi lưu, bạn cần xác minh email mới để tiếp tục dùng tính năng khôi phục mật khẩu.</p>
+                  <div className="account-form-actions">
+                    <button type="submit" className="account-primary-button" disabled={submitting}>{submitting ? 'Đang lưu...' : 'Lưu email mới'}</button>
+                    <button type="button" className="account-text-button" onClick={closeEmailForm} disabled={submitting}>Hủy</button>
+                  </div>
+                </form>
+              )}
+            </section>
 
+            <section className="account-card" aria-labelledby="account-security-title">
+              <div className="account-card-heading">
+                <span className="account-card-icon lock" aria-hidden="true">✦</span>
+                <div><h2 id="account-security-title">Bảo mật đăng nhập</h2></div>
+              </div>
+              <div className="account-security-action">
+                <div><strong>Mật khẩu</strong></div>
+                <a className="account-outline-button" href="/change-password">Đổi mật khẩu →</a>
+              </div>
             </section>
           </div>
-
         </div>
       </main>
     </div>

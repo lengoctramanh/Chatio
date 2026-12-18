@@ -15,7 +15,7 @@ import { findActiveSession } from '../lib/sessions.js';
  * req.sessionId = id phiên hiện tại.
  */
 
-const loadSession = (mustHaveChangedPassword) => async (req, res, next) => {
+const loadSession = (mustHaveChangedPassword, requireVerifiedAdminEmail = false) => async (req, res, next) => {
   const session = await findActiveSession(req.cookies?.[config.session.cookieName]);
   if (!session) {
     return sendError(res, 401, 'UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
@@ -23,13 +23,20 @@ const loadSession = (mustHaveChangedPassword) => async (req, res, next) => {
   if (mustHaveChangedPassword && session.user.mustChangePassword) {
     return sendError(res, 403, 'PASSWORD_CHANGE_REQUIRED', 'Bạn cần đổi mật khẩu trước khi tiếp tục');
   }
+  if (requireVerifiedAdminEmail && session.user.role === 'admin' && !session.user.emailVerified) {
+    return sendError(res, 403, 'ADMIN_EMAIL_VERIFICATION_REQUIRED',
+      'Admin cần xác minh email trước khi tiếp tục');
+  }
   req.user = session.user;
   req.sessionId = session.sessionId;
   return next();
 };
 
 /** Bắt buộc đăng nhập và đã đổi mật khẩu lần đầu. Dùng cho hầu hết API. */
-export const requireAuth = loadSession(true);
+export const requireAuth = loadSession(true, true);
+
+/** Cho phép admin chưa xác minh email mới truy cập các thao tác xác minh email. */
+export const requireEmailAccess = loadSession(true);
 
 /**
  * Bắt buộc đăng nhập nhưng cho phép tài khoản chưa đổi mật khẩu lần đầu.

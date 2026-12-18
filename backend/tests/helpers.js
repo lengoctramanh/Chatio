@@ -66,9 +66,11 @@ export const insertUser = async ({
   password = PASSWORD,
 }) => {
   const { rows } = await pool.query(
-    `INSERT INTO users (username, password_hash, global_role, status, must_change_password)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [username, await hashPassword(password), role, status, mustChangePassword]
+    `INSERT INTO users (username, password_hash, global_role, status, must_change_password, email, email_verified_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [username, await hashPassword(password), role, status, mustChangePassword,
+      role === 'admin' ? `${username}@example.com` : null,
+      role === 'admin' ? new Date() : null]
   );
   return rows[0].id;
 };

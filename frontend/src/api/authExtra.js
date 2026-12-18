@@ -18,6 +18,13 @@ export function resetPasswordApi({ token, newPassword, recoveryCode }) {
   });
 }
 
+export function resetPasswordOptionsApi(token) {
+  return apiFetch('/auth/reset-password/options', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
 export function sendVerificationApi() {
   return apiFetch('/auth/email/send-verification', {
     method: 'POST',

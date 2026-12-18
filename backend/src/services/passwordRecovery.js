@@ -108,6 +108,25 @@ export const requestPasswordReset = async ({
 const RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const RECOVERY_CODE_PATTERN = /^[a-f0-9]{32}$/i;
 
+export const getResetPasswordOptions = async (token) => {
+  if (typeof token !== 'string' || !RESET_TOKEN_PATTERN.test(token)) return null;
+
+  const { rows: [user] } = await pool.query(
+    `SELECT u.global_role
+     FROM password_reset_tokens t
+     JOIN users u ON u.id = t.user_id
+     WHERE t.token_hash = $1
+       AND t.used_at IS NULL
+       AND t.expires_at > clock_timestamp()
+       AND u.status = 'active'
+       AND u.email IS NOT NULL
+       AND u.email_verified_at IS NOT NULL`,
+    [hashToken(token)]
+  );
+
+  return user ? { requiresRecoveryCode: user.global_role === 'admin' } : null;
+};
+
 export const resetPassword = async ({
   token,
   newPassword,

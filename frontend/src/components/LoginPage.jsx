@@ -44,6 +44,10 @@ export default function LoginPage() {
       <form className="auth-card" onSubmit={handleSubmit}>
         <h1>Chatio</h1>
 
+        {new URLSearchParams(window.location.search).get('notice') === 'email-changed' && (
+          <div className="banner info" role="status">Email đã thay đổi. Vui lòng đăng nhập lại và xác minh email mới.</div>
+        )}
+
         {sessionNotice && (
           <div className="banner info">
             <span>{sessionNotice}</span>

@@ -1,38 +1,49 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sendVerificationApi, verifyEmailApi } from '../api/authExtra';
 
 export default function VerifyEmailPage({ initialToken = '', onBack }) {
-  const [token, setToken] = useState(initialToken);
-  const [submitting, setSubmitting] = useState(false);
+  const started = useRef(false);
+  const [submitting, setSubmitting] = useState(true);
+  const [requestKind, setRequestKind] = useState(initialToken ? 'verify' : 'send');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [codes, setCodes] = useState(null);
+  const [verified, setVerified] = useState(false);
 
-  const handleSend = async () => {
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+
+    if (initialToken) {
+      verifyEmailApi(initialToken.trim())
+        .then((res) => {
+          setVerified(true);
+          setMessage(res?.message || 'Xác minh email thành công.');
+          if (res?.recoveryCodes?.length) setCodes(res.recoveryCodes);
+          window.history.replaceState(null, '', '/verify-email');
+        })
+        .catch((err) => setError(err.message || 'Liên kết xác minh không hợp lệ hoặc đã hết hạn.'))
+        .finally(() => setSubmitting(false));
+      return;
+    }
+
+    sendVerificationApi()
+      .then((res) => setMessage(res?.message || 'Đã gửi liên kết xác minh đến email của bạn.'))
+      .catch((err) => setError(err.message || 'Không gửi được email xác minh.'))
+      .finally(() => setSubmitting(false));
+  }, [initialToken]);
+
+  const handleResend = async () => {
     setError('');
     setMessage('');
+    setRequestKind('send');
     setSubmitting(true);
     try {
       const res = await sendVerificationApi();
-      setMessage(res?.message || 'Đã gửi email xác minh.');
+      setMessage(res?.message || 'Đã gửi lại liên kết xác minh đến email của bạn.');
+      window.history.replaceState(null, '', '/verify-email');
     } catch (err) {
-      setError(err.message || 'Không gửi được email xác minh');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleVerify = async (e) => {
-    e.preventDefault();
-    setError('');
-    setMessage('');
-    setSubmitting(true);
-    try {
-      const res = await verifyEmailApi(token.trim());
-      setMessage(res?.message || 'Xác minh email thành công');
-      if (res?.recoveryCodes?.length) setCodes(res.recoveryCodes);
-    } catch (err) {
-      setError(err.message || 'Token xác minh không hợp lệ hoặc đã hết hạn');
+      setError(err.message || 'Không gửi được email xác minh.');
     } finally {
       setSubmitting(false);
     }
@@ -40,43 +51,30 @@ export default function VerifyEmailPage({ initialToken = '', onBack }) {
 
   return (
     <div className="auth-page">
-      <form className="auth-card" onSubmit={handleVerify}>
+      <div className="auth-card">
         <h1>Xác minh email</h1>
 
-        {message && <div className="banner info">{message}</div>}
-        {error && <div className="banner error">{error}</div>}
+        {submitting && <p className="auth-subtitle" role="status">{requestKind === 'verify' ? 'Đang xác minh...' : 'Đang gửi email xác minh...'}</p>}
+        {message && <div className="banner info" role="status">{message}</div>}
+        {error && <div className="banner error" role="alert">{error}</div>}
 
-        <label>
-          Token xác minh
-          <input
-            type="text"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            disabled={submitting}
-          />
-        </label>
-
-        <button type="submit" className="primary-btn" disabled={submitting || !token.trim()}>
-          {submitting ? 'Đang xác minh...' : 'Xác minh'}
-        </button>
-
-        <button type="button" className="secondary-btn" onClick={handleSend} disabled={submitting}>
-          Gửi lại email xác minh
-        </button>
+        {!verified && !submitting && (
+          <button type="button" className="secondary-btn" onClick={handleResend}>
+            Gửi lại email xác minh
+          </button>
+        )}
 
         {codes && (
           <div className="banner warning" style={{ display: 'block' }}>
-            <div><strong>Mã khôi phục (lưu nơi an toàn):</strong></div>
-            <ul>
-              {codes.map((c) => <li key={c}><code>{c}</code></li>)}
-            </ul>
+            <div><strong>Mã khôi phục admin (lưu ở nơi an toàn):</strong></div>
+            <ul>{codes.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
           </div>
         )}
 
         <button type="button" className="secondary-btn" onClick={onBack}>
-          Quay lại
+          Về trang chủ
         </button>
-      </form>
+      </div>
     </div>
   );
 }

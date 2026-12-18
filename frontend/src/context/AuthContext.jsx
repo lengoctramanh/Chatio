@@ -48,7 +48,7 @@ export function AuthProvider({ children }) {
   }, [clearSession]);
 
   useEffect(() => {
-    if (!user || user.mustChangePassword) {
+    if (!user || user.mustChangePassword || (user.role === 'admin' && !user.emailVerified)) {
       disconnectSocket();
       return undefined;
     }

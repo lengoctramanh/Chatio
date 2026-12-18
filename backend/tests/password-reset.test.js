@@ -83,6 +83,10 @@ describe('Task 5B: Reset password API', () => {
     return request(app).post('/api/auth/reset-password').send(body);
   }
 
+  function options(token) {
+    return request(app).post('/api/auth/reset-password/options').send({ token });
+  }
+
   function login(username, password) {
     return request(app).post('/api/auth/login').send({ username, password });
   }
@@ -95,6 +99,20 @@ describe('Task 5B: Reset password API', () => {
   it('Từ chối token không tồn tại', async () => {
     await createVerifiedAccount();
     assertResetRejected(await reset(generateToken()));
+  });
+
+  it('Chỉ yêu cầu mã khôi phục với liên kết reset của admin', async () => {
+    const normalUser = await createVerifiedAccount();
+    const userToken = await issueResetToken(normalUser);
+    assert.deepEqual((await options(userToken)).body, { requiresRecoveryCode: false });
+
+    const admin = await createVerifiedAccount('admin');
+    const adminToken = await issueResetToken(admin);
+    assert.deepEqual((await options(adminToken)).body, { requiresRecoveryCode: true });
+
+    assert.equal((await options(generateToken())).status, 400);
+    assert.equal((await reset(userToken)).status, 200);
+    assert.equal((await options(userToken)).status, 400);
   });
 
   it('Từ chối token hết hạn', async () => {

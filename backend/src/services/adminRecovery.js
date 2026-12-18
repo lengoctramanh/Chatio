@@ -55,7 +55,8 @@ export const issueInitialRecoveryCodes = async (userId, client) => {
        AND NOT u.must_change_password AND u.email IS NOT NULL
        AND u.email_verified_at IS NOT NULL
        AND NOT EXISTS (
-         SELECT 1 FROM admin_recovery_codes c WHERE c.user_id = u.id
+         SELECT 1 FROM admin_recovery_codes c
+         WHERE c.user_id = u.id AND c.used_at IS NULL
        )`,
     [userId]
   );

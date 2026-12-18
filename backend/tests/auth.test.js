@@ -9,6 +9,8 @@ import {
   resetDatabase,
   sessionCookieFrom,
 } from './helpers.js';
+import { mailer } from '../src/services/mailer.js';
+import { regenerateRecoveryCodes, countRemainingRecoveryCodes } from '../src/services/adminRecovery.js';
 
 const login = (username, password = PASSWORD) =>
   request(app).post('/api/auth/login').send({ username, password });
@@ -34,12 +36,14 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .post('/api/auth/register')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
-      .send({ username: 'alice', password: NEW_USER_PASSWORD });
+      .send({ username: 'alice', password: NEW_USER_PASSWORD, email: 'alice@example.com' });
 
     assert.equal(res.status, 201);
     assert.equal(res.body.user.username, 'alice');
     assert.equal(res.body.user.role, 'user');
     assert.equal(res.body.user.mustChangePassword, true);
+    assert.equal(res.body.user.email, 'alice@example.com');
+    assert.equal(res.body.user.emailVerified, false);
     const raw = JSON.stringify(res.body);
     assert.ok(!raw.includes('password_hash') && !raw.includes('$argon2'));
 
@@ -57,10 +61,26 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .post('/api/auth/register')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
-      .send({ username: 'alice', password: NEW_USER_PASSWORD });
+      .send({ username: 'alice', password: NEW_USER_PASSWORD, email: 'alice2@example.com' });
 
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'USERNAME_TAKEN');
+  });
+
+  test('admin khong the tao user khi thieu email', async () => {
+    await insertUser({ username: 'admin', role: 'admin' });
+    const { cookie, csrf } = await loginOk('admin');
+
+    const res = await request(app)
+      .post('/api/auth/register')
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrf)
+      .send({ username: 'noemail', password: NEW_USER_PASSWORD });
+
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+    const { rows } = await pool.query("SELECT id FROM users WHERE username = 'noemail'");
+    assert.equal(rows.length, 0);
   });
 
   test('mật khẩu ngắn hơn 15 ký tự → 400', async () => {
@@ -71,7 +91,7 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .post('/api/auth/register')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
-      .send({ username: 'bob', password: 'short-pass' });
+      .send({ username: 'bob', password: 'short-pass', email: 'bob@example.com' });
 
     assert.equal(res.status, 400);
   });
@@ -178,6 +198,53 @@ describe('Đăng nhập', () => {
 });
 
 describe('requireAuth và /auth/me', () => {
+  test('admin đổi email bị đăng xuất và chỉ vào lại sau khi xác minh email mới', async () => {
+    const adminId = await insertUser({ username: 'admin', role: 'admin' });
+    const { cookie, csrf } = await loginOk('admin');
+    const { cookie: otherCookie } = await loginOk('admin');
+    const originalSendMail = mailer.sendMail;
+    const sent = [];
+    mailer.sendMail = async (message) => { sent.push(message); };
+
+    try {
+      const oldCodes = await regenerateRecoveryCodes({
+        userId: adminId, currentPassword: PASSWORD,
+        emailMailer: { sendMail: mailer.sendMail },
+      });
+      assert.equal(oldCodes.length, 10);
+      const change = await request(app).post('/api/auth/email/change')
+        .set('Cookie', cookie).set('X-CSRF-Token', csrf)
+        .send({ newEmail: 'admin-new@example.com', currentPassword: PASSWORD });
+      assert.equal(change.status, 200, JSON.stringify(change.body));
+      assert.equal(await countRemainingRecoveryCodes(adminId), 0);
+      assert.equal((await request(app).get('/api/auth/me').set('Cookie', cookie)).status, 401);
+      assert.equal((await request(app).get('/api/auth/me').set('Cookie', otherCookie)).status, 401);
+
+      const next = await loginOk('admin');
+      const adminAccess = await request(app).get('/api/admin/ping').set('Cookie', next.cookie);
+      assert.equal(adminAccess.status, 403);
+      assert.equal(adminAccess.body.error.code, 'ADMIN_EMAIL_VERIFICATION_REQUIRED');
+      assert.equal((await request(app).get('/api/conversations').set('Cookie', next.cookie)).status, 403);
+      const me = await request(app).get('/api/auth/me').set('Cookie', next.cookie);
+      assert.equal(me.status, 200);
+      assert.equal(me.body.user.emailVerified, false);
+
+      const send = await request(app).post('/api/auth/email/send-verification')
+        .set('Cookie', next.cookie).set('X-CSRF-Token', next.csrf).send({});
+      assert.equal(send.status, 200);
+      const link = sent.at(-1)?.text.match(/https?:\/\/\S+/)?.[0];
+      assert.ok(link);
+      const token = new URL(link).searchParams.get('token');
+      const verify = await request(app).post('/api/auth/email/verify')
+        .set('Cookie', next.cookie).set('X-CSRF-Token', next.csrf).send({ token });
+      assert.equal(verify.status, 200);
+      assert.equal(verify.body.recoveryCodes?.length, 10);
+      assert.equal(await countRemainingRecoveryCodes(adminId), 10);
+      assert.equal((await request(app).get('/api/admin/ping').set('Cookie', next.cookie)).status, 200);
+    } finally {
+      mailer.sendMail = originalSendMail;
+    }
+  });
   test('chưa đăng nhập → 401', async () => {
     const res = await request(app).get('/api/auth/me');
     assert.equal(res.status, 401);
