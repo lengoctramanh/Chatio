@@ -16,7 +16,7 @@ describe('Task 5B: Email Verification', () => {
     fakeMailer = createFakeMailer();
 
     userId = await insertUser({
-      username: 'user1',
+      username: 'user1', email: null,
     });
 
     await pool.query(

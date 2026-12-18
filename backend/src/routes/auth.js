@@ -1,4 +1,4 @@
-import { normalizeEmail } from '../lib/emailAddress.js';
+import { normalizeCorporateEmail, normalizeEmail } from '../lib/emailAddress.js';
 import { mailer } from '../services/mailer.js';
 import { pool } from '../db/pool.js';
 import { Router } from 'express';
@@ -49,14 +49,10 @@ const INVALID_LOGIN_MESSAGE = 'Thông tin đăng nhập không chính xác';
 authRouter.post('/register', requireAuth, requireRole('admin'), requireCsrf, requireJsonBody, async (req, res) => {
   const { username, password, role = 'user', email } = req.body ?? {};
 
-  if (typeof email !== 'string' || !email.trim()) {
-    return sendError(res, 400, 'VALIDATION_ERROR', 'Vui lòng nhập email');
-  }
+  const normalizedEmail = normalizeCorporateEmail(email);
 
-  const normalizedEmail = normalizeEmail(email);
-
-  if (normalizedEmail === null) {
-    return sendError(res, 400, 'VALIDATION_ERROR', 'Email không hợp lệ');
+  if (!normalizedEmail) {
+    return sendError(res, 400, 'EMAIL_REQUIRED_OR_INVALID', 'Vui lòng nhập email doanh nghiệp hợp lệ');
   }
 
   if (typeof username !== 'string' || !USERNAME_PATTERN.test(username)) {
@@ -243,7 +239,7 @@ authRouter.get('/me', requireSession, async (req, res) => {
  * Cho phép cả tài khoản đang bị buộc đổi mật khẩu lần đầu.
  */
 authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody, async (req, res) => {
-  const { currentPassword, newPassword } = req.body ?? {};
+  const { currentPassword, newPassword, currentEmail } = req.body ?? {};
 
   const row = await findUserByIdWithHash(req.user.id);
 
@@ -257,6 +253,18 @@ authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody
     });
 
     return sendError(res, 401, 'INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không đúng');
+  }
+
+  if (row.global_role === 'admin' && row.email &&
+      normalizeEmail(currentEmail) !== normalizeEmail(row.email)) {
+    await writeAudit({
+      actorUserId: req.user.id,
+      eventType: 'PASSWORD_CHANGE',
+      outcome: 'failure',
+      ip: req.ip,
+      metadata: { reason: 'wrong_current_email' },
+    });
+    return sendError(res, 400, 'INVALID_CURRENT_EMAIL', 'Email hiện tại không đúng');
   }
 
   const passwordError = validateNewPassword(newPassword);

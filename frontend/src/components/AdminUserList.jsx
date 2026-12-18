@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  listAdminUsersApi, updateUserStatusApi, adminResetPasswordApi, revokeUserSessionsApi,
+  listAdminUsersApi, updateUserStatusApi, adminResetPasswordApi, revokeUserSessionsApi, adminUpdateUserEmailApi,
 } from '../api/authExtra';
 
 export default function AdminUserList({ refreshKey }) {
@@ -13,6 +13,8 @@ export default function AdminUserList({ refreshKey }) {
   const [filter, setFilter] = useState('all');
   const [selectedUser, setSelectedUser] = useState(null);
   const [newPassword, setNewPassword] = useState('');
+  const [emailUser, setEmailUser] = useState(null);
+  const [newEmail, setNewEmail] = useState('');
 
   const counts = useMemo(() => ({
     total: users.filter((user) => user.role === 'user').length,
@@ -73,6 +75,16 @@ export default function AdminUserList({ refreshKey }) {
     runAction(() => revokeUserSessionsApi(user.id), `Đã thu hồi phiên đăng nhập của ${user.username}.`);
   }
 
+  async function handleEmailUpdate(event) {
+    event.preventDefault();
+    if (!emailUser || !newEmail.trim()) return;
+    await runAction(async () => {
+      await adminUpdateUserEmailApi(emailUser.id, newEmail.trim());
+      setEmailUser(null);
+      setNewEmail('');
+    }, 'Đã cập nhật email. Người dùng phải đăng nhập lại và xác minh email mới.');
+  }
+
   async function handleReset(event) {
     event.preventDefault();
     if (!selectedUser || newPassword.length < 15) {
@@ -124,16 +136,18 @@ export default function AdminUserList({ refreshKey }) {
         ) : (
           <div className="admin-table-wrap">
             <table className="admin-user-table">
-              <thead><tr><th scope="col">Tài khoản</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Mật khẩu</th><th scope="col">Thao tác</th></tr></thead>
+              <thead><tr><th scope="col">Tài khoản</th><th scope="col">Email doanh nghiệp</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Mật khẩu</th><th scope="col">Thao tác</th></tr></thead>
               <tbody>{filteredUsers.map((user) => (
                 <tr key={user.id}>
                   <td><div className="admin-user-cell"><span className="admin-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span><strong>{user.username}</strong></div></td>
+                  <td><div>{user.email || 'Chưa thiết lập'}</div><small className="admin-muted">{!user.emailAllowed ? 'Cần cập nhật email' : user.emailVerified ? 'Đã xác minh' : 'Chưa xác minh'}</small></td>
                   <td>{user.role === 'admin' ? 'Quản trị viên' : 'Người dùng'}</td>
                   <td><span className={`account-status ${user.status}`}>{user.status === 'active' ? 'Hoạt động' : user.status === 'locked' ? 'Đã khóa' : 'Vô hiệu hóa'}</span></td>
                   <td>{user.mustChangePassword ? <span className="admin-password-state">Chờ đổi lần đầu</span> : <span className="admin-muted">Đã đổi</span>}</td>
                   <td>{user.role === 'user' ? (
                     <div className="admin-actions">
                       {user.status !== 'disabled' && <button type="button" className={user.status === 'active' ? 'admin-action danger' : 'admin-action'} disabled={busy} onClick={() => handleStatus(user)}>{user.status === 'active' ? 'Khóa' : 'Mở khóa'}</button>}
+                      <button type="button" className="admin-action" disabled={busy} onClick={() => { setError(''); setEmailUser(user); setNewEmail(user.email || ''); }}>Cập nhật email</button>
                       <button type="button" className="admin-action" disabled={busy} onClick={() => { setError(''); setSelectedUser(user); setNewPassword(''); }}>Cấp mật khẩu tạm</button>
                       <button type="button" className="admin-action" disabled={busy} onClick={() => handleRevoke(user)}>Thu hồi phiên</button>
                     </div>
@@ -145,6 +159,23 @@ export default function AdminUserList({ refreshKey }) {
         )}
         <div className="admin-list-footer">Hiển thị {filteredUsers.length} / {users.length} tài khoản</div>
       </section>
+
+      {emailUser && <div className="admin-dialog-backdrop">
+        <section className="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-email-title">
+          <h2 id="admin-email-title">Cập nhật email doanh nghiệp</h2>
+          <p>Tài khoản <strong>{emailUser.username}</strong> sẽ bị đăng xuất và phải xác minh email mới.</p>
+          {error && <div className="admin-notice error" role="alert">{error}</div>}
+          <form className="admin-form" onSubmit={handleEmailUpdate}>
+            <label htmlFor="admin-update-email">Email doanh nghiệp mới
+              <input id="admin-update-email" type="email" maxLength={254} required value={newEmail} onChange={(event) => setNewEmail(event.target.value)} disabled={busy} />
+            </label>
+            <div className="admin-dialog-actions">
+              <button type="button" className="admin-outline-button" disabled={busy} onClick={() => { setEmailUser(null); setNewEmail(''); setError(''); }}>Hủy</button>
+              <button type="submit" className="admin-submit" disabled={busy}>{busy ? 'Đang xử lý...' : 'Lưu email'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
 
       {selectedUser && <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { setSelectedUser(null); setNewPassword(''); } }}>
         <section className="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-reset-title">

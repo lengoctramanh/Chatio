@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { normalizeCorporateEmail } from '../lib/emailAddress.js';
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;
 export const ROLES = Object.freeze(['user', 'admin']);
@@ -14,6 +15,7 @@ export const toPublicUser = (row) => ({
   mustChangePassword: row.must_change_password,
   email: row.email ?? null,
   emailVerified: Boolean(row.email_verified_at),
+  emailAllowed: Boolean(normalizeCorporateEmail(row.email)),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -101,7 +103,7 @@ export const listActiveUsers = async (currentUserId, db = pool) => {
 export const listUsersForAdmin = async (db = pool) => {
   const { rows } = await db.query(`
     SELECT id, username, global_role, status,
-           must_change_password, created_at
+           must_change_password, email, email_verified_at, created_at
     FROM users
     ORDER BY created_at DESC
   `);
@@ -112,6 +114,9 @@ export const listUsersForAdmin = async (db = pool) => {
     role: row.global_role,
     status: row.status,
     mustChangePassword: row.must_change_password,
+    email: row.email ?? null,
+    emailVerified: Boolean(row.email_verified_at),
+    emailAllowed: Boolean(normalizeCorporateEmail(row.email)),
     createdAt: row.created_at,
   }));
 };

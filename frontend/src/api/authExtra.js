@@ -39,10 +39,10 @@ export function verifyEmailApi(token) {
   });
 }
 
-export function changeEmailApi({ newEmail, currentPassword }) {
+export function changeEmailApi({ newEmail, currentPassword, currentEmail }) {
   return apiFetch('/auth/email/change', {
     method: 'POST',
-    body: JSON.stringify({ newEmail, currentPassword }),
+    body: JSON.stringify({ newEmail, currentPassword, currentEmail }),
   });
 }
 
@@ -53,7 +53,7 @@ export function registerUserApi({ username, password, email }) {
       username,
       password,
       role: 'user',
-      ...(email ? { email } : {}),
+      email,
     }),
   });
 }
@@ -90,5 +90,11 @@ export function adminResetPasswordApi(id, newPassword) {
 export function revokeUserSessionsApi(id) {
   return apiFetch(`/admin/users/${id}/revoke-sessions`, {
     method: 'POST',
+  });
+}
+export function adminUpdateUserEmailApi(id, email) {
+  return apiFetch(`/admin/users/${id}/email`, {
+    method: 'PATCH',
+    body: JSON.stringify({ email }),
   });
 }

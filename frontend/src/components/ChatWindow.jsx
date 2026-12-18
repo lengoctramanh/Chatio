@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMessages } from '../hooks/useMessages';
 import MemberPanel from './MemberPanel';
+import FileAttachment from './FileAttachment';
+import FileUploadButton from './FileUploadButton';
+import { formatFileSize, validateSelectedFile } from '../api/files';
+import { createClientMsgId } from '../utils/uuid';
 
 const AVATAR_CLASSES = ['av-yellow', 'av-blue', 'av-green', 'av-purple', 'av-pink'];
 
@@ -29,6 +33,10 @@ export default function ChatWindow({
   const [text, setText] = useState('');
   const [showMembers, setShowMembers] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [fileDraft, setFileDraft] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [fileError, setFileError] = useState('');
+  const uploadLock = useRef(false);
 
   const areaRef = useRef(null);
   const bottomRef = useRef(null);
@@ -43,6 +51,7 @@ export default function ChatWindow({
     rateLimitUntil,
     loadMore,
     sendMessage,
+    sendFile,
     retryMessage,
   } = useMessages({
     conversationId: conversation.id,
@@ -94,6 +103,41 @@ export default function ChatWindow({
     if (!value || countdown > 0) return;
     setText('');
     await sendMessage(value);
+  };
+
+  const selectFile = (file) => {
+    if (uploadLock.current) return;
+    const validation = validateSelectedFile(file);
+    setFileError(validation);
+    if (validation) {
+      setFileDraft(null);
+      return;
+    }
+    setFileDraft({ file, clientMsgId: createClientMsgId() });
+  };
+
+  const sendSelectedFile = async () => {
+    if (!fileDraft || uploadLock.current || countdown > 0 || !online) return;
+    uploadLock.current = true;
+    setUploading(true);
+    setFileError('');
+    try {
+      const result = await sendFile(fileDraft.file, fileDraft.clientMsgId);
+      if (!result?.message) throw new Error('Máy chủ chưa xác nhận tệp đã gửi.');
+      setFileDraft(null);
+    } catch (err) {
+      // Keep the draft and its clientMsgId for an idempotent retry.
+      const messages = {
+        FILE_TOO_LARGE: 'Tệp vượt quá giới hạn 10 MB.',
+        UNSUPPORTED_FILE_TYPE: 'Định dạng hoặc nội dung tệp không hợp lệ.',
+        CLIENT_MSG_ID_CONFLICT: 'Yêu cầu gửi tệp bị trùng. Vui lòng chọn lại tệp.',
+        MESSAGE_RATE_LIMIT: 'Bạn gửi quá nhanh. Vui lòng thử lại sau.',
+      };
+      setFileError(messages[err.code] || err.message || 'Gửi tệp thất bại. Vui lòng thử lại.');
+    } finally {
+      uploadLock.current = false;
+      setUploading(false);
+    }
   };
 
   const title = getTitle(conversation, currentUser.id);
@@ -169,7 +213,8 @@ export default function ChatWindow({
                     )}
                     <div className={`message-bubble ${msg._status === 'failed' ? 'failed' : ''}`}>
                       {!mine && <div className="sender-name">{senderName}</div>}
-                      <div className="message-text">{msg.bodyText}</div>
+                      {msg.bodyText && <div className="message-text">{msg.bodyText}</div>}
+                      {msg.attachments?.map((file) => <FileAttachment key={file.id} file={file} />)}
                       <div className="message-meta">
                         {new Date(msg.createdAt).toLocaleTimeString('vi-VN', {
                           hour: '2-digit',
@@ -210,7 +255,22 @@ export default function ChatWindow({
         )}
       </div>
 
+      {fileDraft && (
+        <div className="file-draft" aria-live="polite">
+          <span className="file-type-icon" aria-hidden="true">FILE</span>
+          <div className="file-attachment-info">
+            <strong>{fileDraft.file.name}</strong>
+            <span>{formatFileSize(fileDraft.file.size)}{uploading ? ' · Đang gửi...' : ''}</span>
+          </div>
+          <button type="button" className="secondary-btn small" disabled={uploading}
+            onClick={() => { setFileDraft(null); setFileError(''); }}>Hủy</button>
+          <button type="button" className="primary-btn small" disabled={uploading || countdown > 0 || !online}
+            onClick={sendSelectedFile}>{uploading ? 'Đang gửi...' : fileError ? 'Thử lại' : 'Gửi tệp'}</button>
+        </div>
+      )}
+      {fileError && <p className="file-draft-error" role="alert">{fileError}</p>}
       <form className="message-input-form" onSubmit={handleSend}>
+        <FileUploadButton disabled={uploading || countdown > 0} onSelect={selectFile} />
         <input
           type="text"
           value={text}

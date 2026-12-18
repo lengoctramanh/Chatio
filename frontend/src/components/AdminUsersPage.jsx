@@ -36,7 +36,7 @@ export default function AdminUsersPage({ onBack }) {
     setError('');
     setMessage('');
     if (!email.trim()) {
-      setEmailError('Vui lòng nhập email.');
+      setEmailError('Vui lòng nhập email doanh nghiệp.');
       document.getElementById('admin-new-email')?.focus();
       return;
     }
@@ -109,14 +109,14 @@ export default function AdminUsersPage({ onBack }) {
                 <label htmlFor="admin-new-username">Tên đăng nhập
                   <input id="admin-new-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Ví dụ: baoan" autoComplete="off" minLength={3} maxLength={50} required disabled={submitting} />
                 </label>
-                <label htmlFor="admin-new-email">Email
-                  <input id="admin-new-email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); if (emailError) setEmailError(''); }} placeholder="ten@congty.com" autoComplete="off" aria-invalid={Boolean(emailError)} aria-describedby={emailError ? 'admin-new-email-error' : undefined} disabled={submitting} />
+                <label htmlFor="admin-new-email">Email doanh nghiệp (bắt buộc)
+                  <input id="admin-new-email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); if (emailError) setEmailError(''); }} placeholder="ten@congty.com" autoComplete="off" maxLength={254} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? 'admin-new-email-error' : undefined} disabled={submitting} />
                   {emailError && <span id="admin-new-email-error" className="admin-field-error" role="alert">{emailError}</span>}
                 </label>
                 <label htmlFor="admin-new-password">Mật khẩu khởi tạo
                   <input id="admin-new-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Tối thiểu 15 ký tự" autoComplete="new-password" minLength={15} maxLength={256} required disabled={submitting} />
                 </label>
-                <p className="admin-field-hint">Người dùng sẽ phải đổi mật khẩu khi đăng nhập lần đầu.</p>
+                <p className="admin-field-hint">Người dùng phải đổi mật khẩu lần đầu và xác minh email trước khi sử dụng Chatio.</p>
                 <button type="submit" className="admin-submit" disabled={submitting}>{submitting ? 'Đang tạo...' : 'Tạo người dùng'}</button>
               </form>
             </section>

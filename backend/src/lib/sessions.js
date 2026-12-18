@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { pool } from '../db/pool.js';
+import { normalizeCorporateEmail } from './emailAddress.js';
 
 // Token gốc chỉ nằm trong cookie của trình duyệt; DB chỉ lưu SHA-256 của token.
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
@@ -43,7 +44,7 @@ export const findActiveSession = async (token) => {
         AND s.last_activity_at > now() - make_interval(mins => $2)
         AND u.status = 'active'
   RETURNING s.id AS session_id, u.id, u.username, u.global_role,
-            u.status, u.must_change_password, u.email_verified_at`,
+            u.status, u.must_change_password, u.email, u.email_verified_at`,
     [hashToken(token), config.session.idleMinutes]
   );
   if (rows.length === 0) return null;
@@ -58,6 +59,7 @@ export const findActiveSession = async (token) => {
       status: row.status,
       mustChangePassword: row.must_change_password,
       emailVerified: Boolean(row.email_verified_at),
+      emailAllowed: Boolean(normalizeCorporateEmail(row.email)),
     },
   };
 };
@@ -68,7 +70,7 @@ export const getActiveSessionWithoutTouch = async (token) => {
 
   const { rows } = await pool.query(
     `SELECT s.id AS session_id, u.id, u.username, u.global_role,
-            u.status, u.must_change_password, u.email_verified_at
+            u.status, u.must_change_password, u.email, u.email_verified_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1
@@ -90,6 +92,7 @@ export const getActiveSessionWithoutTouch = async (token) => {
       status: row.status,
       mustChangePassword: row.must_change_password,
       emailVerified: Boolean(row.email_verified_at),
+      emailAllowed: Boolean(normalizeCorporateEmail(row.email)),
     },
   };
 };

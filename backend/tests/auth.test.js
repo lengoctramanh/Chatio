@@ -61,7 +61,7 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .post('/api/auth/register')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
-      .send({ username: 'alice', password: NEW_USER_PASSWORD, email: 'alice2@example.com' });
+      .send({ username: 'alice', password: NEW_USER_PASSWORD, email: 'alice@example.com' });
 
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'USERNAME_TAKEN');
@@ -78,7 +78,7 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .send({ username: 'noemail', password: NEW_USER_PASSWORD });
 
     assert.equal(res.status, 400);
-    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+    assert.equal(res.body.error.code, 'EMAIL_REQUIRED_OR_INVALID');
     const { rows } = await pool.query("SELECT id FROM users WHERE username = 'noemail'");
     assert.equal(rows.length, 0);
   });
@@ -214,7 +214,7 @@ describe('requireAuth và /auth/me', () => {
       assert.equal(oldCodes.length, 10);
       const change = await request(app).post('/api/auth/email/change')
         .set('Cookie', cookie).set('X-CSRF-Token', csrf)
-        .send({ newEmail: 'admin-new@example.com', currentPassword: PASSWORD });
+        .send({ newEmail: 'admin-new@example.com', currentEmail: 'admin@example.com', currentPassword: PASSWORD });
       assert.equal(change.status, 200, JSON.stringify(change.body));
       assert.equal(await countRemainingRecoveryCodes(adminId), 0);
       assert.equal((await request(app).get('/api/auth/me').set('Cookie', cookie)).status, 401);
@@ -223,7 +223,7 @@ describe('requireAuth và /auth/me', () => {
       const next = await loginOk('admin');
       const adminAccess = await request(app).get('/api/admin/ping').set('Cookie', next.cookie);
       assert.equal(adminAccess.status, 403);
-      assert.equal(adminAccess.body.error.code, 'ADMIN_EMAIL_VERIFICATION_REQUIRED');
+      assert.equal(adminAccess.body.error.code, 'EMAIL_VERIFICATION_REQUIRED');
       assert.equal((await request(app).get('/api/conversations').set('Cookie', next.cookie)).status, 403);
       const me = await request(app).get('/api/auth/me').set('Cookie', next.cookie);
       assert.equal(me.status, 200);

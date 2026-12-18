@@ -44,6 +44,8 @@ export const config = Object.freeze({
   appPublicUrl: appPublicUrl.origin,
   port: toInt(process.env.PORT, 3000),
   allowedOrigins,
+  allowedEmailDomains: Object.freeze((process.env.ALLOWED_EMAIL_DOMAINS || '')
+    .split(',').map((domain) => domain.trim().toLowerCase()).filter(Boolean)),
 
   session: {
     cookieName: 'chatio_sid',

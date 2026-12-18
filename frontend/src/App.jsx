@@ -16,6 +16,7 @@ import LoginPage from './components/LoginPage';
 import AdminUsersPage from './components/AdminUsersPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
+import AdminSupportNotice from './components/AdminSupportNotice';
 import VerifyEmailPage from './components/VerifyEmailPage';
 import AccountSettingsPage from './components/AccountSettingsPage';
 
@@ -388,7 +389,7 @@ function ChatApp() {
             type="button"
             className="secondary-btn small"
             onClick={() => {
-              window.location.href = '/verify-email';
+              window.location.href = '/verify-email?send=1';
             }}
           >
             Xác minh ngay
@@ -451,7 +452,7 @@ function ChatApp() {
 }
 
 function Gate() {
-  const { user, initializing } = useAuth();
+  const { user, initializing, logout } = useAuth();
 
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
@@ -464,6 +465,26 @@ function Gate() {
     );
   }
 
+  const publicRecovery = path === '/reset-password' || path === '/forgot-password';
+  if (user && !publicRecovery && user.mustChangePassword) {
+    return <ChangePasswordPage />;
+  }
+  if (user?.role === 'user' && !publicRecovery && (!user.emailAllowed || !user.emailVerified)) {
+    if (!user.emailAllowed) {
+      return (
+        <div className="auth-page">
+          <section className="auth-card">
+            <h1>Email doanh nghiệp</h1>
+            <p className="auth-subtitle">Tài khoản chưa có email doanh nghiệp hợp lệ.</p>
+            <AdminSupportNotice />
+            <button type="button" className="secondary-btn" onClick={() => logout()}>Đăng xuất</button>
+          </section>
+        </div>
+      );
+    }
+    return <VerifyEmailPage required initialToken={path === '/verify-email' ? params.get('token') || '' : ''} autoSend={path === '/verify-email' && params.get('send') === '1'} />;
+  }
+
   if (path === '/verify-email') {
     if (!user) return <LoginPage />;
 
@@ -474,6 +495,7 @@ function Gate() {
     return (
       <VerifyEmailPage
         initialToken={params.get('token') || ''}
+        autoSend={params.get('send') === '1'}
         onBack={() => {
           window.location.href = user.role === 'admin' && !user.emailVerified ? '/account' : '/';
         }}
@@ -519,7 +541,7 @@ function Gate() {
   }
 
   if (user?.role === 'admin' && !user.emailVerified && !user.mustChangePassword) {
-    if (!user.email) return <AccountSettingsPage />;
+    if (!user.emailAllowed) return <AccountSettingsPage />;
     return (
       <VerifyEmailPage
         initialToken={params.get('token') || ''}

@@ -1,5 +1,6 @@
 import { pool, withTransaction } from '../db/pool.js';
 import { config } from '../config.js';
+import { normalizeCorporateEmail } from '../lib/emailAddress.js';
 import { generateToken, hashToken } from '../lib/emailTokens.js';
 import { writeAudit } from '../lib/audit.js';
 import { consumeRecoveryLimit } from '../lib/recoveryLimiter.js';
@@ -63,7 +64,7 @@ export const requestPasswordReset = async ({
     if (
       !user ||
       user.status !== 'active' ||
-      !user.email ||
+      !normalizeCorporateEmail(user.email) ||
       !user.email_verified_at
     ) {
       return null;
@@ -176,7 +177,7 @@ export const resetPassword = async ({
       [tokenHash]
     );
 
-    if (!user || user.status !== 'active' || !user.email || !user.email_verified_at) {
+    if (!user || user.status !== 'active' || !normalizeCorporateEmail(user.email) || !user.email_verified_at) {
       return fail(client, user?.id);
     }
 

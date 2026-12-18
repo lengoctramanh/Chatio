@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { requiresEmailVerification } from '../lib/emailAddress.js';
 import { writeAudit } from '../lib/audit.js';
 import { isValidCsrfToken } from '../lib/csrf.js';
 import { sendError } from '../lib/httpError.js';
@@ -15,7 +16,7 @@ import { findActiveSession } from '../lib/sessions.js';
  * req.sessionId = id phiên hiện tại.
  */
 
-const loadSession = (mustHaveChangedPassword, requireVerifiedAdminEmail = false) => async (req, res, next) => {
+const loadSession = (mustHaveChangedPassword, mustHaveVerifiedEmail = false) => async (req, res, next) => {
   const session = await findActiveSession(req.cookies?.[config.session.cookieName]);
   if (!session) {
     return sendError(res, 401, 'UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
@@ -23,9 +24,8 @@ const loadSession = (mustHaveChangedPassword, requireVerifiedAdminEmail = false)
   if (mustHaveChangedPassword && session.user.mustChangePassword) {
     return sendError(res, 403, 'PASSWORD_CHANGE_REQUIRED', 'Bạn cần đổi mật khẩu trước khi tiếp tục');
   }
-  if (requireVerifiedAdminEmail && session.user.role === 'admin' && !session.user.emailVerified) {
-    return sendError(res, 403, 'ADMIN_EMAIL_VERIFICATION_REQUIRED',
-      'Admin cần xác minh email trước khi tiếp tục');
+  if (mustHaveVerifiedEmail && requiresEmailVerification(session.user)) {
+    return sendError(res, 403, 'EMAIL_VERIFICATION_REQUIRED', 'Bạn cần email doanh nghiệp đã xác minh trước khi sử dụng Chatio');
   }
   req.user = session.user;
   req.sessionId = session.sessionId;
@@ -35,8 +35,8 @@ const loadSession = (mustHaveChangedPassword, requireVerifiedAdminEmail = false)
 /** Bắt buộc đăng nhập và đã đổi mật khẩu lần đầu. Dùng cho hầu hết API. */
 export const requireAuth = loadSession(true, true);
 
-/** Cho phép admin chưa xác minh email mới truy cập các thao tác xác minh email. */
-export const requireEmailAccess = loadSession(true);
+// Cho phép xác minh email sau khi đã đổi mật khẩu, trước khi vào chat.
+export const requirePasswordChanged = loadSession(true);
 
 /**
  * Bắt buộc đăng nhập nhưng cho phép tài khoản chưa đổi mật khẩu lần đầu.

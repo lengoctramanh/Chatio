@@ -85,6 +85,12 @@ describe('Task 5B: Password Recovery', () => {
     assert.equal(fakeMailer.messages.length, 0);
   });
 
+  it('Tài khoản không có email không nhận email khôi phục', async () => {
+    await pool.query('UPDATE users SET email = NULL, email_verified_at = NULL WHERE id = $1', [userId]);
+    await requestPasswordReset({ usernameOrEmail: 'alice', ip: '127.0.0.1', emailMailer: fakeMailer });
+    assert.equal(fakeMailer.messages.length, 0);
+  });
+
   it('Tài khoản không tồn tại không gửi email', async () => {
     await requestPasswordReset({
       usernameOrEmail: 'unknown-user',

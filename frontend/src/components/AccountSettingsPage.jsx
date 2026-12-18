@@ -7,6 +7,7 @@ export default function AccountSettingsPage() {
   const email = user.email || '';
   const verified = Boolean(user.emailVerified);
   const [newEmail, setNewEmail] = useState('');
+  const [currentEmail, setCurrentEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showEmailForm, setShowEmailForm] = useState(false);
@@ -17,6 +18,7 @@ export default function AccountSettingsPage() {
   const closeEmailForm = () => {
     setShowEmailForm(false);
     setNewEmail('');
+    setCurrentEmail('');
     setCurrentPassword('');
     setError('');
   };
@@ -26,7 +28,7 @@ export default function AccountSettingsPage() {
     setError('');
     setSubmitting(true);
     try {
-      await changeEmailApi({ newEmail: newEmail.trim(), currentPassword });
+      await changeEmailApi({ newEmail: newEmail.trim(), currentEmail: currentEmail.trim(), currentPassword });
       window.location.href = '/?notice=email-changed';
     } catch (err) {
       setError(err.message || 'Không thể thay đổi email.');
@@ -84,9 +86,10 @@ export default function AccountSettingsPage() {
               </div>
               {email && !verified && <div className="account-callout">
                 <div><strong>Hoàn tất xác minh email</strong><p>Bấm xác minh để nhận liên kết qua email.</p></div>
-                <a href="/verify-email">Xác minh email →</a>
+                <a href="/verify-email?send=1">Xác minh email →</a>
               </div>}
-              {!showEmailForm ? (
+              {user.role === 'user' && <p className="account-form-hint">Email do quản trị viên quản lý. Liên hệ Admin nếu cần cập nhật.</p>}
+              {user.role === 'admin' && (!showEmailForm ? (
                 <button type="button" className="account-outline-button" onClick={() => { setError(''); setShowEmailForm(true); }}>
                   {email ? 'Thay đổi email' : 'Thêm email'}
                 </button>
@@ -94,6 +97,9 @@ export default function AccountSettingsPage() {
                 <form className="account-email-form" onSubmit={handleChangeEmail}>
                   <div className="account-form-title"><h3>{email ? 'Thay đổi email' : 'Thêm email'}</h3><p>Nhập mật khẩu hiện tại để xác nhận đây là tài khoản của bạn.</p></div>
                   {error && <div className="account-notice error" role="alert">{error}</div>}
+                  {email && <label htmlFor="account-current-email">Email hiện tại
+                    <input id="account-current-email" type="email" value={currentEmail} onChange={(event) => setCurrentEmail(event.target.value)} required maxLength={254} disabled={submitting} />
+                  </label>}
                   <label htmlFor="account-new-email">Email mới
                     <input id="account-new-email" type="email" autoComplete="email" placeholder="ten@congty.com" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} required maxLength={254} disabled={submitting} />
                   </label>
@@ -106,7 +112,7 @@ export default function AccountSettingsPage() {
                     <button type="button" className="account-text-button" onClick={closeEmailForm} disabled={submitting}>Hủy</button>
                   </div>
                 </form>
-              )}
+              ))}
             </section>
 
             <section className="account-card" aria-labelledby="account-security-title">

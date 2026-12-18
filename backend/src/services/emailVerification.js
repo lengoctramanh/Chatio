@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { withTransaction } from '../db/pool.js';
 import { writeAudit } from '../lib/audit.js';
 import { generateToken, hashToken } from '../lib/emailTokens.js';
-import { normalizeEmail } from '../lib/emailAddress.js';
+import { normalizeCorporateEmail, normalizeEmail } from '../lib/emailAddress.js';
 import { verifyPassword } from '../lib/passwords.js';
 import { invalidateRecoveryCodes, issueInitialRecoveryCodes } from './adminRecovery.js';
 import { invalidateResetTokens } from './passwordRecovery.js';
@@ -26,7 +26,7 @@ export const sendVerification = async ({
     );
 
     const user = rows[0];
-    if (!user?.email || user.email_verified_at || user.status !== 'active') {
+    if (!normalizeCorporateEmail(user?.email) || user.email_verified_at || user.status !== 'active') {
       return null;
     }
 
@@ -80,7 +80,7 @@ export const verifyEmail = async ({ userId, token, ip, onRecoveryCodes }) => {
       [userId]
     );
 
-    if (!user?.email || user.status !== 'active') return false;
+    if (!normalizeCorporateEmail(user?.email) || user.status !== 'active') return false;
 
     const { rowCount } = await client.query(
       `UPDATE email_verification_tokens
@@ -125,10 +125,11 @@ export const changeEmail = async ({
   userId,
   newEmail,
   currentPassword,
+  currentEmail,
   ip,
   emailMailer = mailer,
 }) => {
-  const email = normalizeEmail(newEmail);
+  const email = normalizeCorporateEmail(newEmail);
 
   if (
     !email ||
@@ -140,8 +141,8 @@ export const changeEmail = async ({
 
   const result = await withTransaction(async (client) => {
     const { rows: [user] } = await client.query(
-      `SELECT email, email_verified_at, password_hash, global_role,
-              status, must_change_password
+      `SELECT email, email_verified_at, password_hash,
+              status, must_change_password, global_role
        FROM users
        WHERE id = $1
        FOR UPDATE`,
@@ -151,6 +152,8 @@ export const changeEmail = async ({
     if (
       !user ||
       user.status !== 'active' ||
+      user.global_role !== 'admin' ||
+      (user.email && normalizeEmail(currentEmail) !== normalizeEmail(user.email)) ||
       user.must_change_password ||
       !(await verifyPassword(user.password_hash, currentPassword))
     ) {
@@ -176,9 +179,7 @@ export const changeEmail = async ({
     );
 
     await invalidateResetTokens(userId, client);
-    if (user.global_role === 'admin') {
-      await invalidateRecoveryCodes(userId, client);
-    }
+    await invalidateRecoveryCodes(userId, client);
     await revokeAllUserSessions(userId, client);
 
     await writeAudit({

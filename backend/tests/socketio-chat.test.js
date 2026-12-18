@@ -160,7 +160,7 @@ test('Admin chưa xác minh email không thể kết nối Socket.IO', async () 
   const admin = await loginUser('admin', { role: 'admin' });
   await pool.query('UPDATE users SET email_verified_at = NULL WHERE id = $1', [admin.id]);
   const error = await waitConnectError(connectSocket(admin));
-  assert.equal(error.message, 'ADMIN_EMAIL_VERIFICATION_REQUIRED');
+  assert.equal(error.message, 'EMAIL_VERIFICATION_REQUIRED');
 });
 
 test('2 tài khoản chat realtime qua Socket.IO (chat riêng & chat nhóm) và không tin senderId giả mạo', async () => {
@@ -838,4 +838,12 @@ test('GAP06: logout disconnects only the revoked session', async () => {
   assert.equal(logout.status, 204);
   assert.equal(await disconnected, 'io server disconnect');
   assert.equal(s2.connected, true);
+});
+
+test('Chưa xác minh email doanh nghiệp không được kết nối Socket.IO', async () => {
+  const user = await loginUser('unverified_email', { emailVerified: false });
+  const socket = connectSocket(user);
+  const error = await waitConnectError(socket);
+  assert.equal(error.data?.code || error.message, 'EMAIL_VERIFICATION_REQUIRED');
+  assert.equal(socket.connected, false);
 });

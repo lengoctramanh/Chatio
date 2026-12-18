@@ -1,6 +1,7 @@
 // Chuẩn bị môi trường test: dùng CSDL riêng (TEST_DATABASE_URL), chạy migration,
 // rồi mới import app để pool kết nối đúng CSDL test.
 import dotenv from 'dotenv';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 dotenv.config({ path: new URL('../../.env', import.meta.url), quiet: true });
@@ -16,6 +17,7 @@ if (new URL(testUrl).pathname !== '/chatio_test') {
 process.env.DATABASE_URL = testUrl;
 process.env.CSRF_SECRET ||= 'test-only-csrf-secret-at-least-32-characters';
 process.env.COOKIE_SECURE = 'true';
+process.env.ALLOWED_EMAIL_DOMAINS = 'example.com';
 process.env.LOGIN_LIMIT_PER_ACCOUNT = '5';
 process.env.LOGIN_LIMIT_PER_IP = '1000';
 
@@ -32,6 +34,9 @@ const { app } = await import('../src/app.js');
 const { pool } = await import('../src/db/pool.js');
 const { hashPassword } = await import('../src/lib/passwords.js');
 const { resetLoginLimiter } = await import('../src/lib/loginLimiter.js');
+const { mailer } = await import('../src/services/mailer.js');
+// Không gửi email ra ngoài khi chạy bộ kiểm thử.
+mailer.sendMail = async () => {};
 
 export { app, pool };
 
@@ -64,13 +69,13 @@ export const insertUser = async ({
   status = 'active',
   mustChangePassword = false,
   password = PASSWORD,
+  email = role === 'admin' ? `${username}@example.com` : `${randomUUID()}@example.com`,
+  emailVerified = Boolean(email),
 }) => {
   const { rows } = await pool.query(
     `INSERT INTO users (username, password_hash, global_role, status, must_change_password, email, email_verified_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [username, await hashPassword(password), role, status, mustChangePassword,
-      role === 'admin' ? `${username}@example.com` : null,
-      role === 'admin' ? new Date() : null]
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::boolean THEN now() ELSE NULL END) RETURNING id`,
+    [username, await hashPassword(password), role, status, mustChangePassword, email, emailVerified]
   );
   return rows[0].id;
 };
