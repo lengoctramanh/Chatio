@@ -8,10 +8,28 @@ import { consumeRecoveryLimit } from '../lib/recoveryLimiter.js';
 import {
   sendVerification,
   verifyEmail,
+  verifyUserEmailLink,
   changeEmail,
 } from '../services/emailVerification.js';
 
 export const emailRouter = Router();
+
+emailRouter.post('/email/verify-link', requireJsonBody, async (req, res) => {
+  const wait = consumeRecoveryLimit('emailVerifyLink', req.body?.token, req.ip);
+  if (wait > 0) {
+    res.set('Retry-After', String(wait));
+    return sendError(res, 429, 'TOO_MANY_ATTEMPTS', 'Vui lòng thử lại sau');
+  }
+
+  const userId = await verifyUserEmailLink({ token: req.body?.token, ip: req.ip });
+  if (!userId) {
+    return sendError(res, 400, 'INVALID_VERIFICATION_TOKEN', 'Liên kết xác minh không hợp lệ hoặc đã hết hạn');
+  }
+
+  await disconnectRevokedUserSockets(req.app, userId);
+  clearSessionCookie(res);
+  return res.json({ message: 'Xác minh email thành công. Vui lòng đăng nhập lại.' });
+});
 
 emailRouter.post(
   '/email/send-verification',

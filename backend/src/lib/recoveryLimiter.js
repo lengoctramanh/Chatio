@@ -5,6 +5,7 @@ const WINDOW_MS = 15 * 60 * 1000;
 
 const limits = Object.freeze({
   emailVerification: { account: 3, ip: 20 },
+  emailVerifyLink: { account: 5, ip: 20 },
   forgotPassword: { account: 3, ip: 20 },
   forgotPasswordAccount: { account: 3 },
   resetPassword: { account: 5, ip: 20 },

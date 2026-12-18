@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { writeAudit } from '../lib/audit.js';
 import { generateToken, hashToken } from '../lib/emailTokens.js';
@@ -68,7 +69,7 @@ export const sendVerification = async ({
   return true;
 };
 
-export const verifyEmail = async ({ userId, token, ip, onRecoveryCodes }) => {
+export const verifyEmail = async ({ userId, token, ip, onRecoveryCodes, revokeSessions = false }) => {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return false;
   }
@@ -102,6 +103,8 @@ export const verifyEmail = async ({ userId, token, ip, onRecoveryCodes }) => {
       [userId]
     );
 
+    if (revokeSessions) await revokeAllUserSessions(userId, client);
+
     await writeAudit({
       actorUserId: userId,
       eventType: 'EMAIL_VERIFIED',
@@ -119,6 +122,27 @@ export const verifyEmail = async ({ userId, token, ip, onRecoveryCodes }) => {
   if (!result) return false;
   if (result.recoveryCodes) onRecoveryCodes(result.recoveryCodes);
   return true;
+};
+
+// A user can open the single-use email link after their password change has
+// revoked the session. Never use this public flow for an admin recovery code.
+export const verifyUserEmailLink = async ({ token, ip }) => {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+
+  const { rows: [user] } = await pool.query(
+    `SELECT u.id
+       FROM email_verification_tokens t
+       JOIN users u ON u.id = t.user_id
+      WHERE t.token_hash = $1
+        AND t.used_at IS NULL AND t.expires_at > now()
+        AND t.email = u.email AND u.global_role = 'user'
+        AND u.status = 'active' AND u.must_change_password = false`,
+    [hashToken(token)]
+  );
+
+  if (!user) return null;
+  const verified = await verifyEmail({ userId: user.id, token, ip, revokeSessions: true });
+  return verified ? user.id : null;
 };
 
 export const changeEmail = async ({

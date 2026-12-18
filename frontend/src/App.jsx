@@ -497,6 +497,9 @@ function Gate() {
   if (user && !publicRecovery && user.mustChangePassword) {
     return <ChangePasswordPage />;
   }
+  if (path === '/verify-email' && params.has('token') && (!user || user.role === 'user')) {
+    return <VerifyEmailPage initialToken={params.get('token') || ''} required={Boolean(user)} />;
+  }
   if (user?.role === 'user' && !publicRecovery && (!user.emailAllowed || !user.emailVerified)) {
     if (!user.emailAllowed) {
       return (

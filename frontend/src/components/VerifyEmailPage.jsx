@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AdminSupportNotice from './AdminSupportNotice';
 import { useAuth } from '../context/AuthContext';
-import { sendVerificationApi, verifyEmailApi } from '../api/authExtra';
+import { sendVerificationApi, verifyEmailApi, verifyUserEmailLinkApi } from '../api/authExtra';
 
 function clearVerificationQuery() {
   const url = new URL(window.location.href);
@@ -17,7 +17,7 @@ export default function VerifyEmailPage({
   const alreadyVerified = Boolean(user?.emailVerified && (user?.role === 'admin' || user?.emailAllowed));
   const [verified, setVerified] = useState(alreadyVerified);
   const [phase, setPhase] = useState(() =>
-    alreadyVerified ? 'verified' : initialToken ? 'verifying' : autoSend ? 'sending' : 'idle'
+    initialToken ? 'verifying' : alreadyVerified ? 'verified' : autoSend ? 'sending' : 'idle'
   );
   const [error, setError] = useState('');
   const [codes, setCodes] = useState(null);
@@ -31,15 +31,20 @@ export default function VerifyEmailPage({
     // instruction must be handled just once per view.
     if (started.current) return;
     started.current = true;
-    if (alreadyVerified) {
+    if (alreadyVerified && !initialToken) {
       clearVerificationQuery();
       return;
     }
-    if (!hasEmail || (!initialToken && !autoSend)) return;
+    if (!initialToken && (!hasEmail || !autoSend)) return;
     if (initialToken) {
-      verifyEmailApi(initialToken.trim())
+      const userLink = !user || user.role === 'user';
+      (userLink ? verifyUserEmailLinkApi : verifyEmailApi)(initialToken.trim())
         .then((result) => {
           clearVerificationQuery();
+          if (userLink) {
+            window.location.replace('/?notice=email-verified');
+            return;
+          }
           if (result?.recoveryCodes?.length) setCodes(result.recoveryCodes);
           setVerified(true);
           setPhase('verified');
@@ -57,7 +62,7 @@ export default function VerifyEmailPage({
           setPhase('error');
         });
     }
-  }, [alreadyVerified, autoSend, hasEmail, initialToken]);
+  }, [alreadyVerified, autoSend, hasEmail, initialToken, user]);
 
   async function handleSend() {
     if (sending.current || busy || verified || !hasEmail) return;
@@ -98,11 +103,16 @@ export default function VerifyEmailPage({
                 </button>}
               </>
             ) : (
-              <p className="auth-subtitle">Chưa có email doanh nghiệp hợp lệ.</p>
+              <>
+                {phase === 'verifying' && <p role="status" className="auth-subtitle">Đang xác minh email...</p>}
+                {error && <div className="banner error" role="alert">{error}</div>}
+                {!initialToken && <p className="auth-subtitle">Vui lòng đăng nhập để yêu cầu liên kết xác minh.</p>}
+                {!busy && <button type="button" className="primary-btn" onClick={() => { window.location.href = '/'; }}>Về trang đăng nhập</button>}
+              </>
             )}
-            {required && !busy && <AdminSupportNotice />}
-            {!required && !busy && <button type="button" className="secondary-btn" onClick={onBack}>Quay lại</button>}
-            <button type="button" className="secondary-btn" disabled={busy} onClick={() => logout()}>Đăng xuất</button>
+            {required && !busy && user && <AdminSupportNotice />}
+            {!required && !busy && onBack && <button type="button" className="secondary-btn" onClick={onBack}>Quay lại</button>}
+            {user && <button type="button" className="secondary-btn" disabled={busy} onClick={() => logout()}>Đăng xuất</button>}
           </>
         )}
 

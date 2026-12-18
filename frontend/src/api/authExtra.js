@@ -39,6 +39,13 @@ export function verifyEmailApi(token) {
   });
 }
 
+export function verifyUserEmailLinkApi(token) {
+  return apiFetch('/auth/email/verify-link', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
 export function changeEmailApi({ newEmail, currentPassword }) {
   return apiFetch('/auth/email/change', {
     method: 'POST',

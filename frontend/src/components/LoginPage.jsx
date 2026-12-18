@@ -50,6 +50,9 @@ export default function LoginPage() {
         {new URLSearchParams(window.location.search).get('notice') === 'email-changed' && (
           <div className="banner info" role="status">Email đã thay đổi. Vui lòng đăng nhập lại và xác minh email mới.</div>
         )}
+        {new URLSearchParams(window.location.search).get('notice') === 'email-verified' && (
+          <div className="banner info" role="status">Xác minh email thành công. Đăng nhập bằng username và mật khẩu đã đổi.</div>
+        )}
 
         {sessionNotice && (
           <div className="banner info">
