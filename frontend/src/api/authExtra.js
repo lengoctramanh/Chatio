@@ -61,3 +61,27 @@ export function regenerateRecoveryCodesApi(currentPassword) {
     body: JSON.stringify({ currentPassword }),
   });
 }
+
+export function listAdminUsersApi() {
+  return apiFetch('/admin/users');
+}
+
+export function updateUserStatusApi(id, status) {
+  return apiFetch(`/admin/users/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function adminResetPasswordApi(id, newPassword) {
+  return apiFetch(`/admin/users/${id}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify({ newPassword }),
+  });
+}
+
+export function revokeUserSessionsApi(id) {
+  return apiFetch(`/admin/users/${id}/revoke-sessions`, {
+    method: 'POST',
+  });
+}

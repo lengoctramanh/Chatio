@@ -97,3 +97,21 @@ export const listActiveUsers = async (currentUserId, db = pool) => {
 
   return rows;
 };
+
+export const listUsersForAdmin = async (db = pool) => {
+  const { rows } = await db.query(`
+    SELECT id, username, global_role, status,
+           must_change_password, created_at
+    FROM users
+    ORDER BY created_at DESC
+  `);
+
+  return rows.map((row) => ({
+    id: row.id,
+    username: row.username,
+    role: row.global_role,
+    status: row.status,
+    mustChangePassword: row.must_change_password,
+    createdAt: row.created_at,
+  }));
+};

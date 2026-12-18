@@ -210,7 +210,7 @@ function ChatApp() {
               className="secondary-btn small"
               onClick={() => { window.location.href = '/admin/users'; }}
             >
-              Quản trị
+              Quản lý người dùng
             </button>
           )}
           <button type="button" className="secondary-btn small" onClick={() => logout()}>
