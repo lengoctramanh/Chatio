@@ -832,3 +832,11 @@ test('GAP06: logout disconnects only the revoked session', async () => {
   assert.equal(await disconnected, 'io server disconnect');
   assert.equal(s2.connected, true);
 });
+
+test('Chưa xác minh email doanh nghiệp không được kết nối Socket.IO', async () => {
+  const user = await loginUser('unverified_email', { emailVerified: false });
+  const socket = connectSocket(user);
+  const error = await waitConnectError(socket);
+  assert.equal(error.data?.code || error.message, 'EMAIL_VERIFICATION_REQUIRED');
+  assert.equal(socket.connected, false);
+});

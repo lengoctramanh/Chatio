@@ -8,6 +8,7 @@ export default function AccountSettingsPage() {
   const [email, setEmail] = useState(user.email || '');
   const [verified, setVerified] = useState(user.emailVerified);
   const [newEmail, setNewEmail] = useState('');
+  const [currentEmail, setCurrentEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showEmailForm, setShowEmailForm] = useState(false);
@@ -29,18 +30,21 @@ export default function AccountSettingsPage() {
       const result = await changeEmailApi({
         newEmail: newEmail.trim(),
         currentPassword,
+        currentEmail: currentEmail.trim(),
       });
 
       setEmail(newEmail.trim().toLowerCase());
       setVerified(false);
+      setCurrentEmail('');
       setNewEmail('');
       setCurrentPassword('');
       setShowEmailForm(false);
 
       setMessage(
         result.message ||
-        'Đã thay đổi email. Vui lòng xác minh email mới.'
+        'Đã thay đổi email. Vui lòng đăng nhập lại và xác minh email mới.'
       );
+      window.location.replace('/');
     } catch (err) {
       setError(err.message || 'Không thể thay đổi email');
     } finally {
@@ -162,6 +166,7 @@ export default function AccountSettingsPage() {
 
               <div className="settings-action-list">
 
+                {user.role === 'admin' && <>
                 <button
                   type="button"
                   className="settings-action-btn"
@@ -170,6 +175,7 @@ export default function AccountSettingsPage() {
                   onClick={() => {
                     if (showEmailForm) {
                       setCurrentPassword('');
+                      setCurrentEmail('');
                       setNewEmail('');
                       setError('');
                     }
@@ -186,6 +192,12 @@ export default function AccountSettingsPage() {
                     onSubmit={handleChangeEmail}
                   >
 
+                    {user.email && (
+                      <label>
+                        Email hiện tại
+                        <input type="email" value={currentEmail} onChange={(e) => setCurrentEmail(e.target.value)} required maxLength={254} disabled={submitting} />
+                      </label>
+                    )}
                     <label>
                       Email mới
                       <input
@@ -236,6 +248,7 @@ export default function AccountSettingsPage() {
                           setShowEmailForm(false);
                           setNewEmail('');
                           setCurrentPassword('');
+                          setCurrentEmail('');
                           setError('');
                         }}
                       >
@@ -245,6 +258,12 @@ export default function AccountSettingsPage() {
                     </div>
 
                   </form>
+                )}
+
+                </>}
+
+                {user.role === 'user' && (
+                  <p className="auth-subtitle">Email do quản trị viên quản lý. Liên hệ bộ phận IT/Admin nếu cần cập nhật.</p>
                 )}
 
                 {email && !verified && (

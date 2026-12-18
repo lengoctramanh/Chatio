@@ -23,9 +23,9 @@ export async function getMeApi() {
   return data;
 }
 
-export async function changePasswordApi(currentPassword, newPassword) {
+export async function changePasswordApi(currentPassword, newPassword, currentEmail) {
   return apiFetch('/auth/change-password', {
     method: 'POST',
-    body: JSON.stringify({ currentPassword, newPassword }),
+    body: JSON.stringify({ currentPassword, newPassword, currentEmail }),
   });
 }

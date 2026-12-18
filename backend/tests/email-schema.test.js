@@ -8,7 +8,7 @@ describe('Task 5B: Email Schema', () => {
   });
 
   it('Lưu email chưa xác minh', async () => {
-    const id = await insertUser({ username: 'user1' });
+    const id = await insertUser({ username: 'user1', email: null });
 
     await pool.query(
       'UPDATE users SET email = $2 WHERE id = $1',
@@ -52,8 +52,8 @@ after(async () => {
 it('Email duy nhất không phân biệt hoa thuong', async () => {
   await resetDatabase();
 
-  const first = await insertUser({ username: 'user1' });
-  const second = await insertUser({ username: 'user2' });
+  const first = await insertUser({ username: 'user1', email: null });
+  const second = await insertUser({ username: 'user2', email: null });
 
   await pool.query(
     'UPDATE users SET email = $2 WHERE id = $1',

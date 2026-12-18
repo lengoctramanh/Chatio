@@ -34,7 +34,7 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .post('/api/auth/register')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
-      .send({ username: 'alice', password: NEW_USER_PASSWORD });
+      .send({ username: 'alice', password: NEW_USER_PASSWORD, email: 'alice@example.com' });
 
     assert.equal(res.status, 201);
     assert.equal(res.body.user.username, 'alice');
@@ -57,7 +57,7 @@ describe('Đăng ký (admin tạo tài khoản)', () => {
       .post('/api/auth/register')
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
-      .send({ username: 'alice', password: NEW_USER_PASSWORD });
+      .send({ username: 'alice', password: NEW_USER_PASSWORD, email: 'alice@example.com' });
 
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'USERNAME_TAKEN');

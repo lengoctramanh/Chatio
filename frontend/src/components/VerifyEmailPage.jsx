@@ -1,7 +1,11 @@
 import { useState } from 'react';
+import AdminSupportNotice from './AdminSupportNotice';
+import { useAuth } from '../context/AuthContext';
 import { sendVerificationApi, verifyEmailApi } from '../api/authExtra';
 
-export default function VerifyEmailPage({ initialToken = '', onBack }) {
+export default function VerifyEmailPage({ initialToken = '', onBack, required = false }) {
+  const { user, logout } = useAuth();
+  const [verified, setVerified] = useState(false);
   const [token, setToken] = useState(initialToken);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +35,7 @@ export default function VerifyEmailPage({ initialToken = '', onBack }) {
       const res = await verifyEmailApi(token.trim());
       setMessage(res?.message || 'Xác minh email thành công');
       if (res?.recoveryCodes?.length) setCodes(res.recoveryCodes);
+      setVerified(true);
     } catch (err) {
       setError(err.message || 'Token xác minh không hợp lệ hoặc đã hết hạn');
     } finally {
@@ -42,12 +47,15 @@ export default function VerifyEmailPage({ initialToken = '', onBack }) {
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleVerify}>
         <h1>Xác minh email</h1>
+        {required && <p className="auth-subtitle">Bạn cần xác minh email doanh nghiệp trước khi sử dụng hội thoại.</p>}
+        {user?.email && <p className="auth-subtitle">{user.email}</p>}
 
         {message && <div className="banner info">{message}</div>}
         {error && <div className="banner error">{error}</div>}
 
+        {!verified && <>
         <label>
-          Token xác minh
+          Mã xác minh
           <input
             type="text"
             value={token}
@@ -61,8 +69,9 @@ export default function VerifyEmailPage({ initialToken = '', onBack }) {
         </button>
 
         <button type="button" className="secondary-btn" onClick={handleSend} disabled={submitting}>
-          Gửi lại email xác minh
+          Gửi email xác minh
         </button>
+        </>}
 
         {codes && (
           <div className="banner warning" style={{ display: 'block' }}>
@@ -73,9 +82,15 @@ export default function VerifyEmailPage({ initialToken = '', onBack }) {
           </div>
         )}
 
-        <button type="button" className="secondary-btn" onClick={onBack}>
-          Quay lại
-        </button>
+        {verified ? (
+          <button type="button" className="primary-btn" onClick={() => { window.location.href = '/'; }}>Vào hội thoại</button>
+        ) : (
+          <>
+            {required && <AdminSupportNotice />}
+            {!required && <button type="button" className="secondary-btn" onClick={onBack}>Quay lại</button>}
+            <button type="button" className="secondary-btn" onClick={() => logout()}>Đăng xuất</button>
+          </>
+        )}
       </form>
     </div>
   );

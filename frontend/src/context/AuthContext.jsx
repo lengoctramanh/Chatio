@@ -48,7 +48,7 @@ export function AuthProvider({ children }) {
   }, [clearSession]);
 
   useEffect(() => {
-    if (!user || user.mustChangePassword) {
+    if (!user || user.mustChangePassword || (user.role === 'user' && (!user.emailAllowed || !user.emailVerified))) {
       disconnectSocket();
       return undefined;
     }
@@ -62,7 +62,7 @@ export function AuthProvider({ children }) {
     const handleAuthErrorCode = (codeRaw, statusRaw) => {
       const code = String(codeRaw || '').toUpperCase();
       const status = Number(statusRaw || 0);
-      if (code === 'PASSWORD_CHANGE_REQUIRED') {
+      if (code === 'PASSWORD_CHANGE_REQUIRED' || code === 'EMAIL_VERIFICATION_REQUIRED') {
         window.location.reload();
         return true;
       }
@@ -120,8 +120,8 @@ export function AuthProvider({ children }) {
     }
   }, [clearSession]);
 
-  const changePassword = useCallback(async (currentPassword, newPassword) => {
-    const result = await changePasswordApi(currentPassword, newPassword);
+  const changePassword = useCallback(async (currentPassword, newPassword, currentEmail) => {
+    const result = await changePasswordApi(currentPassword, newPassword, currentEmail);
     clearSession('Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
     return result;
   }, [clearSession]);

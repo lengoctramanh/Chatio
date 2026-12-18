@@ -5,6 +5,7 @@ export default function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState('');
+  const [currentEmail, setCurrentEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -34,7 +35,7 @@ export default function ChangePasswordPage() {
     setSubmitting(true);
 
     try {
-      await changePassword(currentPassword, newPassword);
+      await changePassword(currentPassword, newPassword, currentEmail.trim());
 
       window.location.replace('/');
     } catch (err) {
@@ -65,6 +66,12 @@ export default function ChangePasswordPage() {
           </div>
         )}
 
+        {user?.role === 'admin' && user.email && (
+          <label>
+            Email hiện tại
+            <input type="email" value={currentEmail} onChange={(e) => setCurrentEmail(e.target.value)} required maxLength={254} disabled={submitting} />
+          </label>
+        )}
         <label>
           Mật khẩu hiện tại
           <input

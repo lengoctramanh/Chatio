@@ -16,6 +16,7 @@ import LoginPage from './components/LoginPage';
 import AdminUsersPage from './components/AdminUsersPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
+import AdminSupportNotice from './components/AdminSupportNotice';
 import VerifyEmailPage from './components/VerifyEmailPage';
 import AccountSettingsPage from './components/AccountSettingsPage';
 
@@ -451,7 +452,7 @@ function ChatApp() {
 }
 
 function Gate() {
-  const { user, initializing } = useAuth();
+  const { user, initializing, logout } = useAuth();
 
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
@@ -462,6 +463,26 @@ function Gate() {
         Đang kiểm tra phiên đăng nhập...
       </div>
     );
+  }
+
+  const publicRecovery = path === '/reset-password' || path === '/forgot-password';
+  if (user && !publicRecovery && user.mustChangePassword) {
+    return <ChangePasswordPage />;
+  }
+  if (user?.role === 'user' && !publicRecovery && (!user.emailAllowed || !user.emailVerified)) {
+    if (!user.emailAllowed) {
+      return (
+        <div className="auth-page">
+          <section className="auth-card">
+            <h1>Email doanh nghiệp</h1>
+            <p className="auth-subtitle">Tài khoản chưa có email doanh nghiệp hợp lệ.</p>
+            <AdminSupportNotice />
+            <button type="button" className="secondary-btn" onClick={() => logout()}>Đăng xuất</button>
+          </section>
+        </div>
+      );
+    }
+    return <VerifyEmailPage required initialToken={path === '/verify-email' ? params.get('token') || '' : ''} />;
   }
 
   if (path === '/verify-email') {

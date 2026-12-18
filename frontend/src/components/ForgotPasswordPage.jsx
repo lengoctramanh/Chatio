@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AdminSupportNotice from './AdminSupportNotice';
 import { forgotPasswordApi } from '../api/authExtra';
 
 export default function ForgotPasswordPage({ onBack }) {
@@ -26,7 +27,7 @@ export default function ForgotPasswordPage({ onBack }) {
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit}>
         <h1>Quên mật khẩu</h1>
-        <p className="auth-subtitle">Nhập username hoặc email để nhận link đặt lại mật khẩu.</p>
+        <p className="auth-subtitle">Nhập tên đăng nhập hoặc email doanh nghiệp để nhận liên kết đặt lại mật khẩu.</p>
 
         {message && <div className="banner info">{message}</div>}
         {error && <div className="banner error">{error}</div>}
@@ -45,6 +46,8 @@ export default function ForgotPasswordPage({ onBack }) {
         <button type="submit" className="primary-btn" disabled={submitting || !value.trim()}>
           {submitting ? 'Đang gửi...' : 'Gửi yêu cầu'}
         </button>
+        <p className="auth-subtitle">Không nhận được email? IT có thể xác minh danh tính và cấp mật khẩu tạm.</p>
+        <AdminSupportNotice />
         <button type="button" className="secondary-btn" onClick={onBack}>
           Quay lại đăng nhập
         </button>

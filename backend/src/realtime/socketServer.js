@@ -1,4 +1,5 @@
-﻿import { Server } from 'socket.io';
+﻿import { requiresEmailVerification } from '../lib/emailAddress.js';
+import { Server } from 'socket.io';
 import { config } from '../config.js';
 import { writeAudit } from '../lib/audit.js';
 import { findActiveSession, getActiveSessionWithoutTouch } from '../lib/sessions.js';
@@ -50,6 +51,9 @@ const verifySocketSession = async (socket) => {
   if (session.user.mustChangePassword) {
     throw new ChatError(403, 'PASSWORD_CHANGE_REQUIRED', 'Bạn cần đổi mật khẩu trước khi tiếp tục');
   }
+  if (requiresEmailVerification(session.user)) {
+    throw new ChatError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Bạn cần xác minh email doanh nghiệp trước khi tiếp tục');
+  }
   socket.data.user = session.user;
   socket.data.sessionId = session.sessionId;
   return session;
@@ -89,7 +93,7 @@ export const disconnectRevokedUserSockets = async (target, userId, sessionId = n
       }
       // Do not disconnect a new, valid login made after revocation.
       const session = await readSocketSession(s);
-      if (!session || session.user.mustChangePassword || session.user.status !== 'active') {
+      if (!session || session.user.mustChangePassword || requiresEmailVerification(session.user) || session.user.status !== 'active') {
         disconnectInvalidSocket(s);
       }
     }
@@ -118,7 +122,7 @@ export const emitConversationEvent = async (
     for (const s of sockets) {
       try {
         const session = await readSocketSession(s);
-        if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
+        if (!session || session.user.status !== 'active' || session.user.mustChangePassword || requiresEmailVerification(session.user)) {
           disconnectInvalidSocket(s);
           continue;
         }
@@ -149,7 +153,7 @@ export const emitMessageCreated = async (target, message) => {
         const token = cookies[config.session.cookieName];
         const session = token ? await getActiveSessionWithoutTouch(token) : null;
 
-        if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
+        if (!session || session.user.status !== 'active' || session.user.mustChangePassword || requiresEmailVerification(session.user)) {
           s.leave(room);
           disconnectInvalidSocket(s);
           continue;
@@ -185,7 +189,7 @@ export const kickUserFromConversationRoom = async (target, conversationId, userI
   for (const s of sockets) {
     s.leave(room);
     const session = await readSocketSession(s);
-    if (!session || session.user.mustChangePassword || session.user.status !== 'active') {
+    if (!session || session.user.mustChangePassword || requiresEmailVerification(session.user) || session.user.status !== 'active') {
       disconnectInvalidSocket(s);
       continue;
     }
@@ -246,7 +250,7 @@ export const attachSocketServer = (httpServer, app = null) => {
       checkingSession = true;
       try {
         const session = await readSocketSession(socket);
-        if (socket.connected && (!session || session.user.mustChangePassword || session.user.status !== 'active')) {
+        if (socket.connected && (!session || session.user.mustChangePassword || requiresEmailVerification(session.user) || session.user.status !== 'active')) {
           disconnectInvalidSocket(socket);
         }
       } catch (error) {

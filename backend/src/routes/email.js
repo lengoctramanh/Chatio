@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { requireAuth, requireCsrf } from '../middleware/auth.js';
+import { requirePasswordChanged, requireRole, requireCsrf } from '../middleware/auth.js';
 import { requireJsonBody } from '../middleware/sameOrigin.js';
 import { sendError } from '../lib/httpError.js';
+import { clearSessionCookie } from '../lib/sessions.js';
+import { disconnectRevokedUserSockets } from '../realtime/socketServer.js';
 import { consumeRecoveryLimit } from '../lib/recoveryLimiter.js';
 import {
   sendVerification,
@@ -13,7 +15,7 @@ export const emailRouter = Router();
 
 emailRouter.post(
   '/email/send-verification',
-  requireAuth,
+  requirePasswordChanged,
   requireCsrf,
   requireJsonBody,
   async (req, res) => {
@@ -49,7 +51,7 @@ emailRouter.post(
 
 emailRouter.post(
   '/email/verify',
-  requireAuth,
+  requirePasswordChanged,
   requireCsrf,
   requireJsonBody,
   async (req, res) => {
@@ -81,7 +83,8 @@ emailRouter.post(
 
 emailRouter.post(
   '/email/change',
-  requireAuth,
+  requirePasswordChanged,
+  requireRole('admin'),
   requireCsrf,
   requireJsonBody,
   async (req, res) => {
@@ -92,13 +95,14 @@ emailRouter.post(
       return sendError(res, 429, 'TOO_MANY_ATTEMPTS', 'Vui lòng thử lại sau');
     }
 
-    const { newEmail, currentPassword } = req.body ?? {};
+    const { newEmail, currentPassword, currentEmail } = req.body ?? {};
 
     try {
       const result = await changeEmail({
         userId: req.user.id,
         newEmail,
         currentPassword,
+        currentEmail,
         ip: req.ip,
       });
 
@@ -123,8 +127,10 @@ emailRouter.post(
         );
       }
 
+      await disconnectRevokedUserSockets(req.app, req.user.id);
+      clearSessionCookie(res);
       return res.json({
-        message: 'Đã thay đổi email. Vui lòng xác minh email mới.',
+        message: 'Đã thay đổi email. Vui lòng đăng nhập lại và xác minh email mới.',
       });
     } catch (error) {
       if (
