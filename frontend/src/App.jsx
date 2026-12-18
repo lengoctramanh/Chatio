@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
+import ChatioBrand from './components/ChatioBrand';
 import {
   listConversationsApi,
   createDirectApi,
@@ -9,34 +10,18 @@ import { listSelectableUsersApi } from './api/users';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getSocket } from './socket/socketClient';
 import ChangePasswordPage from './components/ChangePasswordPage';
+import ConfirmAdminPasswordPage from './components/ConfirmAdminPasswordPage';
 import ChatWindow from './components/ChatWindow';
 import ConversationList from './components/ConversationList';
 import CreateChatModal from './components/CreateChatModal';
 import LoginPage from './components/LoginPage';
 import AdminUsersPage from './components/AdminUsersPage';
+import AdminAuditLogPage from './components/AdminAuditLogPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
-import AdminSupportNotice from './components/AdminSupportNotice';
+import AdminSupportNotice, { SupportPage } from './components/AdminSupportNotice';
 import VerifyEmailPage from './components/VerifyEmailPage';
 import AccountSettingsPage from './components/AccountSettingsPage';
-
-function BrandIcon() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-    </svg>
-  );
-}
 
 function ChatApp() {
   const { user, logout, setSessionNotice, sessionNotice } = useAuth();
@@ -49,6 +34,7 @@ function ChatApp() {
   const [availableUsers, setAvailableUsers] = useState([]);
   const [online, setOnline] = useState(navigator.onLine);
   const accountMenuRef = useRef(null);
+  const conversationRequestRef = useRef(0);
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -89,16 +75,21 @@ function ChatApp() {
     };
   }, []);
 
-  const loadConversations = useCallback(async () => {
-    setLoadingConvs(true);
-    setConvError('');
-    setSessionNotice('');
+  const loadConversations = useCallback(async ({ background = false } = {}) => {
+    const requestId = ++conversationRequestRef.current;
+    if (!background) {
+      setLoadingConvs(true);
+      setConvError('');
+      setSessionNotice('');
+    }
 
     try {
       const data = await listConversationsApi();
       const list = data.conversations || [];
 
+      if (requestId !== conversationRequestRef.current) return list;
       setConversations(list);
+      setConvError('');
 
       setActiveConvId((prev) =>
         prev && list.some((c) => c.id === prev) ? prev : null
@@ -106,13 +97,16 @@ function ChatApp() {
 
       return list;
     } catch (err) {
+      if (requestId !== conversationRequestRef.current) return [];
       setConvError(
         err.message || 'Không tải được danh sách hội thoại'
       );
 
       return [];
     } finally {
-      setLoadingConvs(false);
+      if (requestId === conversationRequestRef.current) {
+        setLoadingConvs(false);
+      }
     }
   }, [setSessionNotice]);
 
@@ -177,6 +171,9 @@ function ChatApp() {
 
   const handleAccessRevoked = useCallback(
     (conversationId, message) => {
+      // Discard pending list responses that may contain a removed conversation.
+      conversationRequestRef.current += 1;
+      setLoadingConvs(false);
       setConversations((prev) =>
         prev.filter((c) => c.id !== conversationId)
       );
@@ -196,6 +193,25 @@ function ChatApp() {
     if (!user || user.mustChangePassword) return undefined;
 
     const s = getSocket();
+    const refreshEvents = [
+      'conversation:created',
+      'conversation:updated',
+      'conversation:member_added',
+      'conversation:members_changed',
+      'message:created',
+      'connect',
+    ];
+    let refreshTimer = null;
+
+    // Socket events are refresh signals; the authorized REST API is authoritative.
+    // Coalesce simultaneous events without clearing the visible conversation list.
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void loadConversations({ background: true });
+      }, 100);
+    };
 
     const onConversationRemoved = (payload) => {
       const cid = payload?.conversationId ?? payload?.id;
@@ -209,12 +225,15 @@ function ChatApp() {
       );
     };
 
+    refreshEvents.forEach((event) => s.on(event, scheduleRefresh));
     s.on('conversation:removed', onConversationRemoved);
 
     return () => {
+      refreshEvents.forEach((event) => s.off(event, scheduleRefresh));
       s.off('conversation:removed', onConversationRemoved);
+      if (refreshTimer !== null) clearTimeout(refreshTimer);
     };
-  }, [user, handleAccessRevoked]);
+  }, [user, handleAccessRevoked, loadConversations]);
 
   const handleMembersChanged = useCallback(
     (conversationId, members) => {
@@ -280,7 +299,7 @@ function ChatApp() {
       const conv = data.conversation;
 
       setSessionNotice('');
-      setConversations((prev) => [conv, ...prev]);
+      setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)]);
       setActiveConvId(conv.id);
     },
     [setSessionNotice]
@@ -294,12 +313,7 @@ function ChatApp() {
     <div className="chat-layout">
       <header className="top-bar">
         <div className="top-bar-left">
-          <div className="brand">
-            <span className="brand-logo">
-              <BrandIcon />
-            </span>
-            <span>Chatio</span>
-          </div>
+          <ChatioBrand />
         </div>
 
         <div className="top-bar-right">
@@ -334,6 +348,16 @@ function ChatApp() {
                   }}
                 >
                   Quản lý người dùng
+                </button>
+              )}
+
+              {user.role === 'admin' && (
+                <button
+                  type="button"
+                  className="account-dropdown-item"
+                  onClick={() => { window.location.href = '/admin/audit-logs'; }}
+                >
+                  Nhật ký bảo mật
                 </button>
               )}
 
@@ -410,7 +434,7 @@ function ChatApp() {
           currentUserId={user.id}
           onSelect={handleSelectConversation}
           onOpenCreate={handleOpenCreate}
-          onRefresh={loadConversations}
+          onRefresh={() => loadConversations()}
         />
 
         {activeConversation ? (
@@ -463,6 +487,10 @@ function Gate() {
         Đang kiểm tra phiên đăng nhập...
       </div>
     );
+  }
+
+  if (path === '/support') {
+    return <SupportPage fromForgotPassword={params.get('from') === 'forgot-password'} />;
   }
 
   const publicRecovery = path === '/reset-password' || path === '/forgot-password';
@@ -534,6 +562,17 @@ function Gate() {
     return <AccountSettingsPage />;
   }
 
+  if (path === '/confirm-password-change') {
+    if (!user) return <LoginPage />;
+    if (user.role !== 'admin' || !user.emailVerified) {
+      return <div className="auth-page"><section className="auth-card">
+        <p>Vui lòng đăng nhập bằng tài khoản Admin đã xác minh email.</p>
+        <button type="button" className="secondary-btn" onClick={() => logout()}>Đăng xuất</button>
+      </section></div>;
+    }
+    return <ConfirmAdminPasswordPage token={params.get('token') || ''} />;
+  }
+
   if (path === '/change-password') {
     if (!user) return <LoginPage />;
 
@@ -548,6 +587,14 @@ function Gate() {
         onBack={() => { window.location.href = '/account'; }}
       />
     );
+  }
+
+  if (path === '/admin/audit-logs') {
+    if (!user) return <LoginPage />;
+    if (user.role !== 'admin') {
+      return <div className="auth-page">Bạn không có quyền truy cập trang quản trị.</div>;
+    }
+    return <AdminAuditLogPage />;
   }
 
   if (path === '/admin/users') {

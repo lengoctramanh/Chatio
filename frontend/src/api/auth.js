@@ -23,9 +23,15 @@ export async function getMeApi() {
   return data;
 }
 
-export async function changePasswordApi(currentPassword, newPassword, currentEmail) {
+export async function changePasswordApi(currentPassword, newPassword) {
   return apiFetch('/auth/change-password', {
     method: 'POST',
-    body: JSON.stringify({ currentPassword, newPassword, currentEmail }),
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+export async function confirmAdminPasswordChangeApi(token) {
+  return apiFetch('/auth/confirm-admin-password-change', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
   });
 }

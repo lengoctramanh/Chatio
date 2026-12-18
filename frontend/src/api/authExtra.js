@@ -39,10 +39,10 @@ export function verifyEmailApi(token) {
   });
 }
 
-export function changeEmailApi({ newEmail, currentPassword, currentEmail }) {
+export function changeEmailApi({ newEmail, currentPassword }) {
   return apiFetch('/auth/email/change', {
     method: 'POST',
-    body: JSON.stringify({ newEmail, currentPassword, currentEmail }),
+    body: JSON.stringify({ newEmail, currentPassword }),
   });
 }
 

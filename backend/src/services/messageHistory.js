@@ -8,6 +8,7 @@ export const listConversationMessages = async ({
   userId,
   rawLimit,
   rawBefore,
+  rawAround,
 }) => {
   const id = requireUuid(conversationId, 'conversationId');
 
@@ -28,6 +29,9 @@ export const listConversationMessages = async ({
   const before = rawBefore === undefined
     ? null
     : requireUuid(rawBefore, 'before');
+
+  const around = rawAround === undefined ? null : requireUuid(rawAround, 'around');
+  if (before && around) throw badInput('before and around are mutually exclusive');
 
   return withTransaction(async (db) => {
     await assertCanReadConversationContent(db, id, userId);
@@ -53,7 +57,39 @@ export const listConversationMessages = async ({
       if (!boundary.rows.length) throw badInput('before không hợp lệ');
     }
 
-    const { rows } = await db.query(
+    let rows;
+    if (around) {
+      const visible = `FROM messages msg
+        JOIN conversations c ON c.id = msg.conversation_id
+        JOIN conversation_members mine ON mine.conversation_id = c.id
+          AND mine.user_id = $2 AND mine.left_at IS NULL
+        WHERE msg.conversation_id = $1 AND c.status = 'active'
+          AND (c.type = 'direct' OR (c.type = 'group' AND msg.created_at >= mine.joined_at))`;
+
+      const anchor = await db.query(
+        `SELECT msg.id ${visible} AND msg.id = $3`, [id, userId, around]
+      );
+      if (!anchor.rows.length) throw badInput('Invalid or inaccessible message');
+
+      const olderLimit = Math.floor(limit / 2) + 1;
+      const newerLimit = limit - olderLimit;
+      const fields = 'msg.id, msg.conversation_id, msg.sender_id, msg.client_msg_id, msg.body_text, msg.created_at';
+      const boundary = '(SELECT old.created_at, old.id FROM messages old WHERE old.id = $3 AND old.conversation_id = $1)';
+      const { rows: windowRows } = await db.query(
+        `SELECT * FROM (
+          (SELECT ${fields} ${visible}
+            AND (msg.created_at, msg.id) <= ${boundary}
+            ORDER BY msg.created_at DESC, msg.id DESC LIMIT $4)
+          UNION ALL
+          (SELECT ${fields} ${visible}
+            AND (msg.created_at, msg.id) > ${boundary}
+            ORDER BY msg.created_at ASC, msg.id ASC LIMIT $5)
+        ) context_messages ORDER BY created_at DESC, id DESC`,
+        [id, userId, around, olderLimit, newerLimit]
+      );
+      rows = windowRows;
+    } else {
+      ({ rows } = await db.query(
       `SELECT msg.id, msg.conversation_id, msg.sender_id,
               msg.client_msg_id, msg.body_text, msg.created_at
          FROM messages msg
@@ -78,7 +114,9 @@ export const listConversationMessages = async ({
         ORDER BY msg.created_at DESC, msg.id DESC
         LIMIT $3`,
       [id, userId, limit + 1, before]
-    );
+      ));
+
+    }
 
     const page = rows.slice(0, limit);
     const byMessage = new Map();
@@ -103,7 +141,7 @@ export const listConversationMessages = async ({
         createdAt: row.created_at,
         ...(byMessage.has(row.id) ? { attachments: byMessage.get(row.id) } : {}),
       })),
-      nextCursor: rows.length > limit ? page.at(-1).id : null,
+      nextCursor: !around && rows.length > limit ? page.at(-1).id : null,
     };
   });
 };

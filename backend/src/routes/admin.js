@@ -10,6 +10,8 @@ import { countRemainingRecoveryCodes } from '../services/adminRecovery.js';
 import { listUsersForAdmin } from '../models/user.js';
 import { withTransaction } from '../db/pool.js';
 import { writeAudit } from '../lib/audit.js';
+import { listAuditLogs } from '../services/auditLog.js';
+import { ChatError } from '../services/chatErrors.js';
 import { sendError } from '../lib/httpError.js';
 import { revokeAllUserSessions } from '../lib/sessions.js';
 import { invalidateResetTokens } from '../services/passwordRecovery.js';
@@ -25,6 +27,18 @@ import {
 export const adminRouter = Router();
 
 adminRouter.use(requireAuth, requireRole('admin'));
+
+// The router's verified-session and admin-role middleware applies here.
+adminRouter.get('/audit-logs', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const result = await listAuditLogs({ query: req.query, actorUserId: req.user.id, ip: req.ip });
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof ChatError) return sendError(res, error.status, error.code, error.message);
+    throw error;
+  }
+});
 
 adminRouter.get('/ping', (req, res) => {
   res.json({

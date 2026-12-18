@@ -6,6 +6,7 @@ import { requireJsonBody } from '../middleware/sameOrigin.js';
 import { ChatError, badInput } from '../services/chatErrors.js';
 import { authorizeGroupSend } from '../services/conversationPermissions.js';
 import { listConversationMessages } from '../services/messageHistory.js';
+import { searchConversationMessages } from '../services/messageSearch.js';
 import {
   getMyConversation,
   listMyConversations,
@@ -99,6 +100,23 @@ conversationsRouter.get('/:id', async (req, res) => {
 
 /** GET /api/conversations/:id/messages: lịch sử tin nhắn. */
 
+// GET /api/conversations/:id/messages/search?q=keyword&limit=30&before=<messageId>
+conversationsRouter.get('/:id/messages/search', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const result = await searchConversationMessages({
+      conversationId: req.params.id,
+      userId: req.user.id,
+      rawQuery: req.query.q,
+      rawLimit: req.query.limit,
+      rawBefore: req.query.before,
+    });
+    return res.json(result);
+  } catch (error) {
+    return respondToChatError(error, req, res, 'search_messages');
+  }
+});
+
 conversationsRouter.get('/:id/messages', async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
@@ -108,6 +126,7 @@ conversationsRouter.get('/:id/messages', async (req, res) => {
       userId: req.user.id,
       rawLimit: req.query.limit,
       rawBefore: req.query.before,
+      rawAround: req.query.around,
     });
     return res.json(result);
   } catch (error) {

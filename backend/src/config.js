@@ -10,6 +10,9 @@ const toInt = (value, fallback) => {
 };
 
 const isProduction = process.env.NODE_ENV === 'production';
+if (isProduction && (!process.env.APP_PUBLIC_URL || process.env.COOKIE_SECURE === 'false')) {
+  throw new Error('Production requires APP_PUBLIC_URL and secure session cookies');
+}
 const appPublicUrl = new URL(
   process.env.APP_PUBLIC_URL || (
     isProduction
@@ -34,10 +37,20 @@ if (csrfSecret.length < 32) {
 
 // Origin của frontend được phép gửi request thay đổi dữ liệu (chống CSRF, kể cả login CSRF).
 // Mặc định là Vite dev server; khi triển khai, đặt ALLOWED_ORIGINS=https://chat.noi-bo.local
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173')
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || (isProduction ? appPublicUrl.origin : 'http://localhost:5173'))
   .split(',')
   .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+
+if (isProduction && (
+  !allowedOrigins.includes(appPublicUrl.origin) ||
+  allowedOrigins.some((origin) => {
+    const url = new URL(origin);
+    return url.protocol !== 'https:' || url.origin !== origin;
+  })
+)) {
+  throw new Error('Production requires explicit HTTPS frontend origins');
+}
 
 export const config = Object.freeze({
   isProduction,

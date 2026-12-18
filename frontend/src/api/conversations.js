@@ -8,11 +8,18 @@ export function getConversationApi(id) {
   return apiFetch(`/conversations/${id}`);
 }
 
-export function listMessagesApi(conversationId, { limit = 30, before } = {}) {
+export function listMessagesApi(conversationId, { limit = 30, before, around, signal } = {}) {
   const params = new URLSearchParams();
   params.set('limit', String(limit));
   if (before) params.set('before', before);
-  return apiFetch(`/conversations/${conversationId}/messages?${params.toString()}`);
+  if (around) params.set('around', around);
+  return apiFetch(`/conversations/${conversationId}/messages?${params.toString()}`, { signal });
+}
+
+export function searchMessagesApi(conversationId, { q, limit = 30, before, signal }) {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  if (before) params.set('before', before);
+  return apiFetch(`/conversations/${conversationId}/messages/search?${params}`, { signal });
 }
 
 export function sendMessageApi(conversationId, { clientMsgId, bodyText }) {

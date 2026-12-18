@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { withTransaction } from '../db/pool.js';
 import { writeAudit } from '../lib/audit.js';
 import { generateToken, hashToken } from '../lib/emailTokens.js';
-import { normalizeCorporateEmail, normalizeEmail } from '../lib/emailAddress.js';
+import { normalizeCorporateEmail } from '../lib/emailAddress.js';
 import { verifyPassword } from '../lib/passwords.js';
 import { invalidateRecoveryCodes, issueInitialRecoveryCodes } from './adminRecovery.js';
 import { invalidateResetTokens } from './passwordRecovery.js';
@@ -125,7 +125,6 @@ export const changeEmail = async ({
   userId,
   newEmail,
   currentPassword,
-  currentEmail,
   ip,
   emailMailer = mailer,
 }) => {
@@ -153,7 +152,6 @@ export const changeEmail = async ({
       !user ||
       user.status !== 'active' ||
       user.global_role !== 'admin' ||
-      (user.email && normalizeEmail(currentEmail) !== normalizeEmail(user.email)) ||
       user.must_change_password ||
       !(await verifyPassword(user.password_hash, currentPassword))
     ) {

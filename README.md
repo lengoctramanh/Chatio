@@ -211,12 +211,25 @@ Tạo `CSRF_SECRET` bằng lệnh `node -e "console.log(require('crypto').random
 
 ### Quyền CSDL cho `chatio_app`
 
-Nếu bảng do `postgres` sở hữu, chạy trong DBeaver (user `postgres`, database `chatio`):
+GAP10 cấp quyền cho tài khoản runtime bằng migration, không cấp lại UPDATE toàn bảng.
+Trong môi trường Docker Compose local, từ thư mục backend chạy:
 
-```sql
-GRANT SELECT, INSERT, UPDATE ON users, sessions TO chatio_app;
-GRANT SELECT, INSERT ON audit_logs TO chatio_app;  -- không UPDATE/DELETE nhật ký (SEC-07)
+```powershell
+node scripts/migrate-as-owner.js
 ```
+
+Script đọc mật khẩu PostgreSQL admin từ .env, chỉ chạy migration trên database chatio local.
+Backend vẫn kết nối bằng chatio_app. Không reset database và không dùng rollback GAP10 để mở rộng quyền.
+
+Từ thư mục gốc Chatio kiểm tra quyền runtime:
+
+```powershell
+docker compose exec backend node scripts/check-db-permissions.js
+```
+
+Khi triển khai HTTPS thật, cấu hình security headers trên reverse proxy phục vụ frontend,
+bật cookie Secure, đặt APP_PUBLIC_URL và ALLOWED_ORIGINS đúng origin HTTPS.
+Kiểm tra backup/restore riêng cho PostgreSQL và thư mục lưu tệp; bảo vệ bản sao lưu và không đưa lên Git.
 
 ### Tạo tài khoản admin đầu tiên
 
@@ -225,7 +238,7 @@ Không có đăng ký công khai, nên admin đầu tiên được tạo bằng 
 ```powershell
 Set-Location backend
 npm.cmd install
-npm.cmd run db:migrate
+node scripts/migrate-as-owner.js
 npm.cmd run create-admin -- admin
 ```
 

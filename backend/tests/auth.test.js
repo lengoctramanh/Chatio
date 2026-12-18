@@ -214,7 +214,7 @@ describe('requireAuth và /auth/me', () => {
       assert.equal(oldCodes.length, 10);
       const change = await request(app).post('/api/auth/email/change')
         .set('Cookie', cookie).set('X-CSRF-Token', csrf)
-        .send({ newEmail: 'admin-new@example.com', currentEmail: 'admin@example.com', currentPassword: PASSWORD });
+        .send({ newEmail: 'admin-new@example.com', currentPassword: PASSWORD });
       assert.equal(change.status, 200, JSON.stringify(change.body));
       assert.equal(await countRemainingRecoveryCodes(adminId), 0);
       assert.equal((await request(app).get('/api/auth/me').set('Cookie', cookie)).status, 401);

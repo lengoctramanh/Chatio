@@ -95,14 +95,13 @@ emailRouter.post(
       return sendError(res, 429, 'TOO_MANY_ATTEMPTS', 'Vui lòng thử lại sau');
     }
 
-    const { newEmail, currentPassword, currentEmail } = req.body ?? {};
+    const { newEmail, currentPassword } = req.body ?? {};
 
     try {
       const result = await changeEmail({
         userId: req.user.id,
         newEmail,
         currentPassword,
-        currentEmail,
         ip: req.ip,
       });
 

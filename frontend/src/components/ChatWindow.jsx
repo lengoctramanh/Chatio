@@ -1,12 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMessages } from '../hooks/useMessages';
 import MemberPanel from './MemberPanel';
+import MessageSearchPanel from './MessageSearchPanel';
+import { listMessagesApi } from '../api/conversations';
 import FileAttachment from './FileAttachment';
 import FileUploadButton from './FileUploadButton';
 import { formatFileSize, validateSelectedFile } from '../api/files';
 import { createClientMsgId } from '../utils/uuid';
 
 const AVATAR_CLASSES = ['av-yellow', 'av-blue', 'av-green', 'av-purple', 'av-pink'];
+
+function highlightText(text, keyword) {
+  if (!keyword) return text;
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const expression = new RegExp(escaped, 'giu');
+  const parts = [];
+  let from = 0;
+  for (const match of text.matchAll(expression)) {
+    parts.push(text.slice(from, match.index));
+    parts.push(<mark key={match.index} className="message-search-highlight">{match[0]}</mark>);
+    from = match.index + match[0].length;
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
 
 function avatarClass(key) {
   let sum = 0;
@@ -32,6 +49,10 @@ export default function ChatWindow({
 }) {
   const [text, setText] = useState('');
   const [showMembers, setShowMembers] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const [contextPage, setContextPage] = useState(null);
+  const [contextError, setContextError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [fileDraft, setFileDraft] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -73,18 +94,68 @@ export default function ChatWindow({
       : null;
 
   useEffect(() => {
-    if (prevScrollHeightRef.current > 0 && areaRef.current) {
+    if (!selectedMatch && prevScrollHeightRef.current > 0 && areaRef.current) {
       const diff = areaRef.current.scrollHeight - prevScrollHeightRef.current;
       areaRef.current.scrollTop += diff;
       prevScrollHeightRef.current = 0;
     }
-  }, [firstMessageKey]);
+  }, [firstMessageKey, selectedMatch]);
 
   useEffect(() => {
-    if (!loading && lastMessageKey && prevScrollHeightRef.current === 0) {
+    if (!selectedMatch && !loading && lastMessageKey && prevScrollHeightRef.current === 0) {
       bottomRef.current?.scrollIntoView({ block: 'end' });
     }
-  }, [lastMessageKey, loading]);
+  }, [lastMessageKey, loading, selectedMatch]);
+
+  const targetId = selectedMatch?.id;
+  const targetInLive = Boolean(targetId && messages.some((message) => message.id === targetId));
+  const contextMode = Boolean(targetId && !targetInLive);
+  const visibleMessages = contextMode
+    ? (contextPage?.id === targetId ? contextPage.messages : [])
+    : messages;
+  const waitingForContext = contextMode && contextPage?.id !== targetId && !contextError;
+
+  useEffect(() => {
+    if (!targetId || targetInLive) return undefined;
+    const controller = new AbortController();
+    listMessagesApi(conversation.id, { around: targetId, limit: 31, signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setContextPage({ id: targetId, messages: [...data.messages].reverse() });
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err.code === 'PASSWORD_CHANGE_REQUIRED' || err.code === 'EMAIL_VERIFICATION_REQUIRED') {
+          onPasswordChangeRequired?.();
+        } else if (err.status === 403 || err.status === 404) {
+          onAccessRevoked?.(conversation.id, err.message);
+        } else {
+          setContextError(err.message || 'Không thể tải vị trí tin nhắn.');
+        }
+      });
+    return () => controller.abort();
+  }, [targetId, targetInLive, conversation.id, onAccessRevoked, onPasswordChangeRequired]);
+
+  useEffect(() => {
+    if (!targetId || waitingForContext) return undefined;
+    const frame = requestAnimationFrame(() => {
+      areaRef.current?.querySelector(`[data-message-id="${CSS.escape(targetId)}"]`)
+        ?.scrollIntoView({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [targetId, waitingForContext, targetInLive, contextPage, loading]);
+
+  const selectMatch = (match) => {
+    setContextError('');
+    setSelectedMatch(match);
+    if (!match) setContextPage(null);
+  };
+
+  const closeSearch = () => {
+    selectMatch(null);
+    setShowSearch(false);
+  };
 
   const countdown = rateLimitUntil > now
     ? Math.max(0, Math.ceil((rateLimitUntil - now) / 1000))
@@ -158,6 +229,15 @@ export default function ChatWindow({
             <div className="chat-header-sub">{memberSummary}</div>
           </div>
         </div>
+        <div className="chat-header-actions">
+          <button
+            type="button"
+            className="secondary-btn small"
+            aria-expanded={showSearch}
+            onClick={() => showSearch ? closeSearch() : setShowSearch(true)}
+          >
+            Tìm tin nhắn
+          </button>
         {conversation.type === 'group' && (
           <button
             type="button"
@@ -167,7 +247,17 @@ export default function ChatWindow({
             Thành viên
           </button>
         )}
+        </div>
       </header>
+
+      {showSearch && (
+        <MessageSearchPanel
+          conversationId={conversation.id}
+          onClose={closeSearch}
+          onSelectMatch={selectMatch}
+          onAccessRevoked={onAccessRevoked}
+        />
+      )}
 
       {!online && (
         <div className="banner warning">
@@ -179,7 +269,7 @@ export default function ChatWindow({
 
       <div className="chat-body">
         <section className="message-area" ref={areaRef}>
-          {nextCursor && (
+          {nextCursor && !contextMode && (
             <div className="load-more-row">
               <button
                 type="button"
@@ -192,20 +282,22 @@ export default function ChatWindow({
             </div>
           )}
 
-          {loading ? (
+          {contextError && <div className="banner error">{contextError}</div>}
+          {contextMode && <div className="load-more-row"><button type="button" className="secondary-btn small" onClick={closeSearch}>Về tin nhắn mới nhất</button></div>}
+          {(waitingForContext || (!contextMode && loading)) ? (
             <div className="empty-state">Đang tải tin nhắn...</div>
-          ) : messages.length === 0 ? (
+          ) : visibleMessages.length === 0 ? (
             <div className="empty-state">Chưa có tin nhắn nào. Hãy gửi tin đầu tiên!</div>
           ) : (
             <ul className="message-list">
-              {messages.map((msg) => {
+              {visibleMessages.map((msg) => {
                 const mine = msg.senderId === currentUser.id;
                 const sender = (conversation.members || []).find(
                   (m) => m.userId === msg.senderId
                 );
                 const senderName = sender?.username || 'Thành viên';
                 return (
-                  <li key={msg.id || msg.clientMsgId} className={`message-row ${mine ? 'mine' : ''}`}>
+                  <li key={msg.id || msg.clientMsgId} data-message-id={msg.id} className={`message-row ${mine ? 'mine' : ''} ${msg.id === targetId ? 'message-search-selected' : ''}`}>
                     {!mine && (
                       <span className={`message-avatar ${avatarClass(senderName)}`}>
                         {senderName.slice(0, 1).toUpperCase()}
@@ -213,7 +305,7 @@ export default function ChatWindow({
                     )}
                     <div className={`message-bubble ${msg._status === 'failed' ? 'failed' : ''}`}>
                       {!mine && <div className="sender-name">{senderName}</div>}
-                      {msg.bodyText && <div className="message-text">{msg.bodyText}</div>}
+                      {msg.bodyText && <div className="message-text">{highlightText(msg.bodyText, selectedMatch?.keyword)}</div>}
                       {msg.attachments?.map((file) => <FileAttachment key={file.id} file={file} />)}
                       <div className="message-meta">
                         {new Date(msg.createdAt).toLocaleTimeString('vi-VN', {

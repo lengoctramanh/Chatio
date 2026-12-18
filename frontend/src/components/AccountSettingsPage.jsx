@@ -1,3 +1,4 @@
+import ChatioBrand from './ChatioBrand';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { changeEmailApi } from '../api/authExtra';
@@ -7,7 +8,6 @@ export default function AccountSettingsPage() {
   const email = user.email || '';
   const verified = Boolean(user.emailVerified);
   const [newEmail, setNewEmail] = useState('');
-  const [currentEmail, setCurrentEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showEmailForm, setShowEmailForm] = useState(false);
@@ -18,7 +18,6 @@ export default function AccountSettingsPage() {
   const closeEmailForm = () => {
     setShowEmailForm(false);
     setNewEmail('');
-    setCurrentEmail('');
     setCurrentPassword('');
     setError('');
   };
@@ -28,7 +27,7 @@ export default function AccountSettingsPage() {
     setError('');
     setSubmitting(true);
     try {
-      await changeEmailApi({ newEmail: newEmail.trim(), currentEmail: currentEmail.trim(), currentPassword });
+      await changeEmailApi({ newEmail: newEmail.trim(), currentPassword });
       window.location.href = '/?notice=email-changed';
     } catch (err) {
       setError(err.message || 'Không thể thay đổi email.');
@@ -39,16 +38,16 @@ export default function AccountSettingsPage() {
 
   return (
     <div className="account-page">
-      <header className="account-topbar">
-        <div className="account-topbar-inner">
-          <div className="account-brand">
-            <span className="account-brand-mark" aria-hidden="true">C</span>
-            <span>Chatio</span>
-          </div>
+      <header className="top-bar workspace-top-bar">
+        <div className="top-bar-left">
+          <ChatioBrand />
+        </div>
+        <div className="top-bar-right workspace-nav">
           <a className="account-back" href="/">← Về trang chủ</a>
         </div>
       </header>
 
+      <div className="workspace-scroll">
       <main className="account-container">
         <div className="account-heading">
           <h1>Thông tin & bảo mật</h1>
@@ -97,16 +96,13 @@ export default function AccountSettingsPage() {
                 <form className="account-email-form" onSubmit={handleChangeEmail}>
                   <div className="account-form-title"><h3>{email ? 'Thay đổi email' : 'Thêm email'}</h3><p>Nhập mật khẩu hiện tại để xác nhận đây là tài khoản của bạn.</p></div>
                   {error && <div className="account-notice error" role="alert">{error}</div>}
-                  {email && <label htmlFor="account-current-email">Email hiện tại
-                    <input id="account-current-email" type="email" value={currentEmail} onChange={(event) => setCurrentEmail(event.target.value)} required maxLength={254} disabled={submitting} />
-                  </label>}
                   <label htmlFor="account-new-email">Email mới
                     <input id="account-new-email" type="email" autoComplete="email" placeholder="ten@congty.com" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} required maxLength={254} disabled={submitting} />
                   </label>
                   <label htmlFor="account-current-password">Mật khẩu hiện tại
                     <input id="account-current-password" type="password" autoComplete="current-password" placeholder="Nhập mật khẩu của bạn" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required maxLength={256} disabled={submitting} />
                   </label>
-                  <p className="account-form-hint">Sau khi lưu, bạn cần xác minh email mới để tiếp tục dùng tính năng khôi phục mật khẩu.</p>
+                  <p className="account-form-hint">Sau khi lưu, bạn cần đăng nhập lại và xác minh email mới trước khi sử dụng Chatio.</p>
                   <div className="account-form-actions">
                     <button type="submit" className="account-primary-button" disabled={submitting}>{submitting ? 'Đang lưu...' : 'Lưu email mới'}</button>
                     <button type="button" className="account-text-button" onClick={closeEmailForm} disabled={submitting}>Hủy</button>
@@ -128,6 +124,7 @@ export default function AccountSettingsPage() {
           </div>
         </div>
       </main>
+      </div>
     </div>
   );
 }

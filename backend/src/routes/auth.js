@@ -1,4 +1,4 @@
-import { normalizeCorporateEmail, normalizeEmail } from '../lib/emailAddress.js';
+import { normalizeCorporateEmail } from '../lib/emailAddress.js';
 import { mailer } from '../services/mailer.js';
 import { pool } from '../db/pool.js';
 import { Router } from 'express';
@@ -9,6 +9,8 @@ import { csrfTokenFor, isValidCsrfToken } from '../lib/csrf.js';
 import { sendError } from '../lib/httpError.js';
 import { recordFailure, recordSuccess, retryAfterSeconds } from '../lib/loginLimiter.js';
 import { invalidateResetTokens } from '../services/passwordRecovery.js';
+import { consumeRecoveryLimit } from '../lib/recoveryLimiter.js';
+import { requestAdminPasswordChange, confirmAdminPasswordChange } from '../services/adminPasswordChange.js';
 import {
   hashPassword,
   validateNewPassword,
@@ -239,9 +241,17 @@ authRouter.get('/me', requireSession, async (req, res) => {
  * Cho phép cả tài khoản đang bị buộc đổi mật khẩu lần đầu.
  */
 authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody, async (req, res) => {
-  const { currentPassword, newPassword, currentEmail } = req.body ?? {};
+  const { currentPassword, newPassword } = req.body ?? {};
 
   const row = await findUserByIdWithHash(req.user.id);
+  const requiresConfirmation = row.global_role === 'admin' && !row.must_change_password;
+  if (requiresConfirmation) {
+    const wait = consumeRecoveryLimit('adminPasswordChange', req.user.id, req.ip);
+    if (wait > 0) {
+      res.set('Retry-After', String(wait));
+      return sendError(res, 429, 'TOO_MANY_ATTEMPTS', 'Vui lòng thử lại sau');
+    }
+  }
 
   if (typeof currentPassword !== 'string' || !(await verifyPassword(row.password_hash, currentPassword))) {
     await writeAudit({
@@ -255,18 +265,6 @@ authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody
     return sendError(res, 401, 'INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không đúng');
   }
 
-  if (row.global_role === 'admin' && row.email &&
-      normalizeEmail(currentEmail) !== normalizeEmail(row.email)) {
-    await writeAudit({
-      actorUserId: req.user.id,
-      eventType: 'PASSWORD_CHANGE',
-      outcome: 'failure',
-      ip: req.ip,
-      metadata: { reason: 'wrong_current_email' },
-    });
-    return sendError(res, 400, 'INVALID_CURRENT_EMAIL', 'Email hiện tại không đúng');
-  }
-
   const passwordError = validateNewPassword(newPassword);
 
   if (passwordError) return sendError(res, 400, 'VALIDATION_ERROR', passwordError);
@@ -275,7 +273,27 @@ authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody
     return sendError(res, 400, 'VALIDATION_ERROR', 'Mật khẩu mới phải khác mật khẩu hiện tại');
   }
 
+  if (requiresConfirmation && (!row.email || !row.email_verified_at)) {
+    return sendError(res, 403, 'EMAIL_VERIFICATION_REQUIRED', 'Admin cần xác minh email trước khi đổi mật khẩu');
+  }
+
   const newHash = await hashPassword(newPassword);
+  if (requiresConfirmation) {
+    const status = await requestAdminPasswordChange({
+      userId: req.user.id, sessionId: req.sessionId,
+      expectedHash: row.password_hash, newHash, ip: req.ip,
+    });
+    if (status === 'mail_failed') {
+      return sendError(res, 503, 'EMAIL_SERVICE_UNAVAILABLE', 'Không gửi được email xác nhận. Mật khẩu chưa thay đổi.');
+    }
+    if (status !== 'pending') {
+      return sendError(res, 409, 'PASSWORD_CHANGE_DENIED', 'Không thể tạo yêu cầu, hãy đăng nhập lại.');
+    }
+    return res.status(202).json({
+      confirmationRequired: true,
+      message: 'Đã gửi liên kết xác nhận vào email. Mật khẩu hiện tại vẫn có hiệu lực.',
+    });
+  }
 
   await withTransaction(async (client) => {
     await updatePasswordHash(req.user.id, newHash, { mustChangePassword: false }, client);
@@ -314,6 +332,32 @@ authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody
     console.error('Không gửi được cảnh báo thay đổi mật khẩu');
   }
 
+  return res.json({ message: 'Đổi mật khẩu thành công, vui lòng đăng nhập lại' });
+});
+
+authRouter.post('/confirm-admin-password-change', requireAuth, requireRole('admin'), requireCsrf, requireJsonBody, async (req, res) => {
+  const wait = consumeRecoveryLimit('adminPasswordConfirm', req.user.id, req.ip);
+  if (wait > 0) {
+    res.set('Retry-After', String(wait));
+    return sendError(res, 429, 'TOO_MANY_ATTEMPTS', 'Vui lòng thử lại sau');
+  }
+  const email = await confirmAdminPasswordChange({
+    userId: req.user.id, token: req.body?.token, ip: req.ip,
+  });
+  if (!email) {
+    return sendError(res, 400, 'INVALID_PASSWORD_CHANGE_TOKEN', 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy tạo yêu cầu mới.');
+  }
+  await disconnectRevokedUserSockets(req.app, req.user.id);
+  clearSessionCookie(res);
+  try {
+    await mailer.sendMail({
+      to: email,
+      subject: 'Cảnh báo bảo mật Chatio',
+      text: 'Mật khẩu Admin Chatio vừa được thay đổi. Nếu bạn không thực hiện, hãy liên hệ bộ phận IT ngay.',
+    });
+  } catch {
+    console.error('Không gửi được cảnh báo thay đổi mật khẩu Admin');
+  }
   return res.json({ message: 'Đổi mật khẩu thành công, vui lòng đăng nhập lại' });
 });
 

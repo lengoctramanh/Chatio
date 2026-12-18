@@ -120,9 +120,9 @@ export function AuthProvider({ children }) {
     }
   }, [clearSession]);
 
-  const changePassword = useCallback(async (currentPassword, newPassword, currentEmail) => {
-    const result = await changePasswordApi(currentPassword, newPassword, currentEmail);
-    clearSession('Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const result = await changePasswordApi(currentPassword, newPassword);
+    if (!result?.confirmationRequired) clearSession('Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
     return result;
   }, [clearSession]);
 

@@ -1,3 +1,4 @@
+import ChatioBrand from './ChatioBrand';
 import { useCallback, useEffect, useState } from 'react';
 import AdminUserList from './AdminUserList';
 import { registerUserApi, getRecoveryCodesStatusApi, regenerateRecoveryCodesApi } from '../api/authExtra';
@@ -78,21 +79,24 @@ export default function AdminUsersPage({ onBack }) {
 
   return (
     <div className="admin-page">
-      <header className="admin-topbar">
-        <div className="admin-topbar-inner">
-          <div className="admin-brand"><span className="admin-brand-mark">C</span> Chatio <span className="admin-brand-divider" /> Quản trị</div>
-          <button type="button" className="admin-back" onClick={onBack}>← Về trang chat</button>
+      <header className="top-bar workspace-top-bar">
+        <div className="top-bar-left">
+          <ChatioBrand />
+        </div>
+        <div className="top-bar-right workspace-nav">
+          <a className="admin-back" href="/admin/audit-logs">Nhật ký bảo mật</a>
+          <button type="button" className="admin-back" onClick={onBack}>← Về trang chủ</button>
         </div>
       </header>
 
+      <div className="workspace-scroll">
       <main className="admin-container">
         <div className="admin-heading">
           <div>
-            <span className="admin-eyebrow">TRUNG TÂM QUẢN TRỊ</span>
+
             <h1>Quản lý người dùng</h1>
-            <p>Tạo tài khoản, kiểm soát quyền truy cập và quản lý mã khôi phục của admin.</p>
           </div>
-          <a className="admin-heading-link" href="#create-user">+ Tạo tài khoản</a>
+
         </div>
 
         <div className="admin-grid">
@@ -155,6 +159,7 @@ export default function AdminUsersPage({ onBack }) {
           </aside>
         </div>
       </main>
+      </div>
     </div>
   );
 }

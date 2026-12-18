@@ -46,8 +46,7 @@ export default function ForgotPasswordPage({ onBack }) {
         <button type="submit" className="primary-btn" disabled={submitting || !value.trim()}>
           {submitting ? 'Đang gửi...' : 'Gửi yêu cầu'}
         </button>
-        <p className="auth-subtitle">Không nhận được email? IT có thể xác minh danh tính và cấp mật khẩu tạm.</p>
-        <AdminSupportNotice />
+        <AdminSupportNotice fromForgotPassword />
         <button type="button" className="secondary-btn" onClick={onBack}>
           Quay lại đăng nhập
         </button>

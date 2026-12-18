@@ -7,6 +7,9 @@
 
 .top-bar {
   display: flex;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 61px;
   align-items: center;
   justify-content: space-between;
   padding: 10px 18px;
@@ -884,8 +887,8 @@
 /* Admin account management */
 .admin-page {
   min-height: 100vh;
-  background: #f5f7fb;
-  color: #16213a;
+  background: #f0f4f8;
+  color: #0f172a;
 }
 
 .admin-topbar {
@@ -964,7 +967,6 @@
   color: #2769c9;
 }
 
-.admin-heading h1 { margin: 7px 0 7px; font-size: clamp(26px, 3vw, 34px); letter-spacing: -.04em; }
 .admin-heading p, .admin-panel-heading p, .admin-list-header p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.5; }
 
 .admin-heading-link, .admin-submit {
@@ -1580,7 +1582,7 @@
 }
 
 /* Account settings */
-.account-page { min-height: 100vh; background: radial-gradient(circle at 50% 0, #edf5ff 0, #f5f7fb 460px); color: #17243c; }
+.account-page { min-height: 100vh; background: #f0f4f8; color: #0f172a; }
 .account-topbar { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border-bottom: 1px solid #bfdbfe; box-shadow: 0 2px 8px rgba(0, 104, 255, .08); }
 .account-topbar-inner { max-width: 1180px; min-height: 72px; margin: auto; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .account-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: #1e3a8a; white-space: nowrap; }
@@ -1593,7 +1595,6 @@
 .account-container { max-width: 1180px; margin: auto; padding: 38px 28px 80px; }
 .account-heading { margin-bottom: 28px; }
 .account-eyebrow { color: #2769c9; font-size: 11px; font-weight: 800; letter-spacing: .13em; }
-.account-heading h1 { margin: 7px 0; font-size: clamp(26px, 3vw, 34px); letter-spacing: -.04em; }
 .account-heading p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.6; }
 .account-grid { display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .account-settings-column { display: grid; gap: 20px; min-width: 0; }
@@ -1662,3 +1663,177 @@
   .account-security-action .account-outline-button { width: 100%; }
 }
 
+/* Shared appearance for full-size Chatio pages.
+   Compact authentication pages retain their existing blue-top card. */
+.workspace-top-bar {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.workspace-nav {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.brand-logo {
+  flex-shrink: 0;
+}
+
+.account-profile-card,
+.account-card,
+.admin-panel,
+.admin-stat {
+  border-color: #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, .04);
+}
+.admin-user-table td:first-child {
+  min-width: 140px;
+}
+.admin-user-cell strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-user-table td:nth-child(2) {
+  min-width: 170px;
+  overflow-wrap: anywhere;
+}
+.account-detail strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.auth-card > .banner {
+  margin: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.auth-subtitle {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .workspace-top-bar {
+    gap: 10px;
+  }
+  .workspace-nav {
+    gap: 8px;
+  }
+}
+
+/* Full-width header, exactly aligned with the conversation page.
+   Only the content below the bar scrolls on long management pages. */
+.account-page,
+.admin-page {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.workspace-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow-y: auto;
+}
+
+/* Consistent typography for workspace header navigation. */
+.workspace-nav :is(a, button) {
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #1e3a8a;
+  text-decoration: none;
+}
+.workspace-nav :is(a, button):hover {
+  color: #0068ff;
+  text-decoration: none;
+}
+
+/* The admin header has two identical navigation slots on both pages.
+   Reset native button padding so that a button and an anchor align equally. */
+.workspace-nav > .admin-back {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 170px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+  letter-spacing: normal;
+  text-align: center;
+}
+.workspace-nav > .admin-back:last-child {
+  width: 136px;
+}
+@media (max-width: 420px) {
+  .workspace-nav > .admin-back,
+  .workspace-nav > .admin-back:last-child {
+    width: auto;
+    padding-inline: 4px;
+  }
+}
+
+/* Balanced text hierarchy for full-size account and management pages. */
+.admin-heading,
+.account-heading {
+  margin-bottom: 22px;
+}
+.admin-panel h2,
+.account-card-heading h2,
+.account-profile-top h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.admin-user-table {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.admin-user-table th {
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.admin-muted,
+.admin-list-footer,
+.admin-password-state {
+  font-size: 13px;
+}
+.admin-muted,
+.admin-list-footer {
+  color: #64748b;
+}
+.admin-form label,
+.account-detail,
+.account-email-form label {
+  font-size: 14px;
+}
+.account-role,
+.account-state,
+.account-status {
+  font-size: 13px;
+}
+
+/* One title style shared by account settings, user management and audit logs. */
+.admin-heading h1,
+.account-heading h1 {
+  margin: 0;
+  font-family: inherit;
+  font-size: clamp(26px, 3vw, 32px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -.025em;
+  color: #1e3a8a;
+}

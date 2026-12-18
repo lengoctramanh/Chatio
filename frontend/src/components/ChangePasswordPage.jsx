@@ -5,10 +5,10 @@ export default function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState('');
-  const [currentEmail, setCurrentEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const mustChangePassword = user?.mustChangePassword;
@@ -16,6 +16,7 @@ export default function ChangePasswordPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setMessage('');
 
     if (newPassword.length < 15) {
       setError('Mật khẩu mới phải tối thiểu 15 ký tự.');
@@ -35,8 +36,14 @@ export default function ChangePasswordPage() {
     setSubmitting(true);
 
     try {
-      await changePassword(currentPassword, newPassword, currentEmail.trim());
-
+      const result = await changePassword(currentPassword, newPassword);
+      if (result?.confirmationRequired) {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setMessage(result.message || 'Hãy mở email để xác nhận yêu cầu trong 15 phút.');
+        return;
+      }
       window.location.replace('/');
     } catch (err) {
       setError(err.message || 'Đổi mật khẩu thất bại');
@@ -60,18 +67,14 @@ export default function ChangePasswordPage() {
             : 'Thay đổi mật khẩu để bảo vệ tài khoản của bạn.'}
         </p>
 
+        {message && <div className="banner info" role="status">{message} Liên kết có hiệu lực 15 phút.</div>}
+
         {error && (
           <div className="banner error">
             {error}
           </div>
         )}
 
-        {user?.role === 'admin' && user.email && (
-          <label>
-            Email hiện tại
-            <input type="email" value={currentEmail} onChange={(e) => setCurrentEmail(e.target.value)} required maxLength={254} disabled={submitting} />
-          </label>
-        )}
         <label>
           Mật khẩu hiện tại
           <input

@@ -11,6 +11,8 @@ const limits = Object.freeze({
   recoveryCodeAttempt: { account: 5, ip: 15 },
   recoveryCodes: { account: 3, ip: 10 },
   emailChange: { account: 3, ip: 10 },
+  adminPasswordChange: { account: 3, ip: 10 },
+  adminPasswordConfirm: { account: 5, ip: 20 },
 });
 
 const digest = (value) =>

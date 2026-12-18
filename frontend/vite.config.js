@@ -4,9 +4,18 @@ import { defineConfig } from 'vite';
 
 const target = process.env.API_PROXY_TARGET ?? 'http://localhost:3000';
 
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
 export default defineConfig({
+  preview: { headers: securityHeaders },
   plugins: [react()],
   server: {
+    headers: securityHeaders,
     proxy: {
       '/api': {
         target,

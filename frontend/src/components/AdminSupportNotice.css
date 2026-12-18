@@ -1,0 +1,36 @@
+.auth-support-link {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.875rem;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.auth-support-link a,
+.auth-support-contact a {
+  color: #0068d9;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-support-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  padding: 16px;
+  color: #1e3a5f;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.auth-support-note {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}

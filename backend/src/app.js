@@ -1,5 +1,6 @@
 import cookieParser from 'cookie-parser';
 import express from 'express';
+import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { sendError } from './lib/httpError.js';
 import { rejectCrossSiteRequests } from './middleware/sameOrigin.js';
@@ -17,10 +18,17 @@ app.disable('x-powered-by');
 
 app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  if (config.isProduction) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
   next();
 });
 
-app.use('/api/auth', (_req, res, next) => {
+app.use('/api', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   next();
 });
@@ -35,11 +43,8 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/db-health', async (_req, res) => {
   try {
-    const result = await pool.query(
-      'SELECT current_database() AS database, current_user AS user'
-    );
-
-    res.json({ status: 'ok', ...result.rows[0] });
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok' });
   } catch {
     console.error('Database health check failed');
     res.status(500).json({ status: 'error' });

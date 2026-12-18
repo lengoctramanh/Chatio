@@ -1,0 +1,48 @@
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.message-search-panel {
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border-bottom: 1px solid #dce5ef;
+  background: #fff;
+  min-width: 0;
+  max-height: 45%;
+  overflow-y: auto;
+}
+.message-search-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.message-search-form input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #dce5ef;
+  border-radius: 12px;
+  background: #f6f8fb;
+}
+.message-search-panel p { margin: 8px 0; }
+.message-search-count {
+  color: #536b83;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+.message-search-highlight {
+  color: #172033;
+  background: #fff0ab;
+  border-radius: 3px;
+}
+/* Distinguish the current result on the matching words, not the entire bubble. */
+.message-search-selected .message-search-highlight {
+  background: #ffd45c;
+  color: #172033;
+  font-weight: 600;
+}
