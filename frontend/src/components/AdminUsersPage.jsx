@@ -1,10 +1,6 @@
-import AdminUserList from './AdminUserList';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  registerUserApi,
-  getRecoveryCodesStatusApi,
-  regenerateRecoveryCodesApi,
-} from '../api/authExtra';
+import AdminUserList from './AdminUserList';
+import { registerUserApi, getRecoveryCodesStatusApi, regenerateRecoveryCodesApi } from '../api/authExtra';
 
 export default function AdminUsersPage({ onBack }) {
   const [username, setUsername] = useState('');
@@ -14,129 +10,143 @@ export default function AdminUsersPage({ onBack }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-
   const [recoveryStatus, setRecoveryStatus] = useState(null);
+  const [recoveryError, setRecoveryError] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [codes, setCodes] = useState(null);
+  const [showRecoveryForm, setShowRecoveryForm] = useState(false);
 
-  const refreshRecoveryStatus = useCallback(() => {
-    return getRecoveryCodesStatusApi()
-      .then((data) => setRecoveryStatus(data))
-      .catch(() => setRecoveryStatus(null));
+  const refreshRecoveryStatus = useCallback(async () => {
+    try {
+      setRecoveryStatus(await getRecoveryCodesStatusApi());
+      setRecoveryError('');
+    } catch (err) {
+      setRecoveryError(err.message || 'Không tải được trạng thái mã khôi phục.');
+    }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    getRecoveryCodesStatusApi()
-      .then((data) => {
-        if (active) setRecoveryStatus(data);
-      })
-      .catch(() => {
-        if (active) setRecoveryStatus(null);
-      });
-    return () => {
-      active = false;
-    };
+    getRecoveryCodesStatusApi().then(setRecoveryStatus)
+      .catch((err) => setRecoveryError(err.message || 'Không tải được trạng thái mã khôi phục.'));
   }, []);
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
+  const handleCreate = async (event) => {
+    event.preventDefault();
     setError('');
     setMessage('');
     setSubmitting(true);
     try {
-      const res = await registerUserApi({
-        username: username.trim(),
-        password,
-        email: email.trim() || undefined,
+      const result = await registerUserApi({
+        username: username.trim(), password, email: email.trim() || undefined,
       });
-      setMessage(`Đã tạo tài khoản ${res.user?.username || username}.`);
+      setMessage(`Đã tạo tài khoản ${result.user?.username || username}. Hãy gửi mật khẩu khởi tạo qua kênh riêng.`);
       setUsername('');
       setPassword('');
       setEmail('');
-      setRefreshKey((prev) => prev + 1);
+      setRefreshKey((value) => value + 1);
     } catch (err) {
-      setError(err.message || 'Không tạo được tài khoản');
+      setError(err.message || 'Không tạo được tài khoản.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleRegenerate = async (e) => {
-    e.preventDefault();
-    setError('');
-    setMessage('');
+  const handleRegenerate = async (event) => {
+    event.preventDefault();
+    setRecoveryError('');
+    setCodes(null);
     setSubmitting(true);
     try {
-      const res = await regenerateRecoveryCodesApi(currentPassword);
-      setCodes(res.recoveryCodes || []);
-      setMessage(res.message || 'Đã tạo bộ mã khôi phục mới.');
+      const result = await regenerateRecoveryCodesApi(currentPassword);
+      setCodes(result.recoveryCodes || []);
       setCurrentPassword('');
-      refreshRecoveryStatus();
+      setShowRecoveryForm(false);
+      await refreshRecoveryStatus();
     } catch (err) {
-      setError(err.message || 'Không tạo được mã khôi phục');
+      setRecoveryError(err.message || 'Không tạo được mã khôi phục.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card" style={{ maxWidth: 1000 }}>
-        <h1>Quản trị tài khoản</h1>
+    <div className="admin-page">
+      <header className="admin-topbar">
+        <div className="admin-topbar-inner">
+          <div className="admin-brand"><span className="admin-brand-mark">C</span> Chatio <span className="admin-brand-divider" /> Quản trị</div>
+          <button type="button" className="admin-back" onClick={onBack}>← Về trang chat</button>
+        </div>
+      </header>
 
-        {message && <div className="banner info">{message}</div>}
-        {error && <div className="banner error">{error}</div>}
-
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <label>
-            Username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} required disabled={submitting} />
-          </label>
-          <label>
-            Mật khẩu khởi tạo (≥ 15 ký tự)
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required disabled={submitting} />
-          </label>
-          <label>
-            Email (tùy chọn)
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={submitting} />
-          </label>
-          <button type="submit" className="primary-btn" disabled={submitting}>Tạo người dùng</button>
-       </form>
-
-<AdminUserList refreshKey={refreshKey} />
-
-<hr style={{ border: 0, borderTop: '1px solid #e2e8f0', margin: '8px 0' }} />
-
-        <h3 style={{ margin: 0 }}>Mã khôi phục quản trị</h3>
-        {recoveryStatus ? (
-          <div className="banner info">
-            Còn lại {recoveryStatus.remaining} mã.
-            {recoveryStatus.warning ? ` ${recoveryStatus.warning}` : ''}
+      <main className="admin-container">
+        <div className="admin-heading">
+          <div>
+            <span className="admin-eyebrow">TRUNG TÂM QUẢN TRỊ</span>
+            <h1>Quản lý người dùng</h1>
+            <p>Tạo tài khoản, kiểm soát quyền truy cập và quản lý mã khôi phục của admin.</p>
           </div>
-        ) : (
-          <div className="muted">Không đọc được trạng thái mã khôi phục (có thể bạn không phải admin).</div>
-        )}
+          <a className="admin-heading-link" href="#create-user">+ Tạo tài khoản</a>
+        </div>
 
-        <form onSubmit={handleRegenerate} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <label>
-            Mật khẩu hiện tại để tạo bộ mã mới
-            <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required disabled={submitting} />
-          </label>
-          <button type="submit" className="primary-btn" disabled={submitting}>Tạo lại mã khôi phục</button>
-        </form>
+        <div className="admin-grid">
+          <div className="admin-main-column"><AdminUserList refreshKey={refreshKey} /></div>
+          <aside className="admin-side-column">
+            <section className="admin-panel" id="create-user" aria-labelledby="create-user-title">
+              <div className="admin-panel-heading">
+                <div className="admin-section-icon blue">+</div>
+                <div><h2 id="create-user-title">Tạo tài khoản</h2><p>Chỉ admin mới có thể tạo người dùng mới.</p></div>
+              </div>
+              {message && <div className="admin-notice success" role="status">{message}</div>}
+              {error && <div className="admin-notice error" role="alert">{error}</div>}
+              <form className="admin-form" onSubmit={handleCreate}>
+                <label htmlFor="admin-new-username">Tên đăng nhập
+                  <input id="admin-new-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Ví dụ: baoan" autoComplete="off" minLength={3} maxLength={50} required disabled={submitting} />
+                </label>
+                <label htmlFor="admin-new-email">Email <span className="admin-optional">(không bắt buộc)</span>
+                  <input id="admin-new-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@congty.com" autoComplete="off" disabled={submitting} />
+                </label>
+                <label htmlFor="admin-new-password">Mật khẩu khởi tạo
+                  <input id="admin-new-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Tối thiểu 15 ký tự" autoComplete="new-password" minLength={15} maxLength={256} required disabled={submitting} />
+                </label>
+                <p className="admin-field-hint">Người dùng sẽ phải đổi mật khẩu khi đăng nhập lần đầu.</p>
+                <button type="submit" className="admin-submit" disabled={submitting}>{submitting ? 'Đang tạo...' : 'Tạo người dùng'}</button>
+              </form>
+            </section>
 
-        {codes && (
-          <div className="banner warning" style={{ display: 'block' }}>
-            <div><strong>Bộ mã mới (lưu ngay):</strong></div>
-            <ul>
-              {codes.map((c) => <li key={c}><code>{c}</code></li>)}
-            </ul>
-          </div>
-        )}
-
-        <button type="button" className="secondary-btn" onClick={onBack}>Quay lại chat</button>
-      </div>
+            <section className="admin-panel admin-recovery" aria-labelledby="recovery-title">
+              <div className="admin-panel-heading">
+                <div className="admin-section-icon amber">✦</div>
+                <div><h2 id="recovery-title">Mã khôi phục admin</h2><p>Dùng khi cần đặt lại mật khẩu quản trị.</p></div>
+              </div>
+              {recoveryError && <div className="admin-notice error" role="alert">{recoveryError}</div>}
+              <div className="admin-recovery-status">
+                <span>Mã còn sử dụng được</span>
+                <strong>{recoveryStatus ? recoveryStatus.remaining : '—'}</strong>
+              </div>
+              {recoveryStatus?.warning && <p className="admin-recovery-warning">{recoveryStatus.warning}</p>}
+              {codes && <div className="admin-codes" role="status">
+                <strong>Lưu bộ mã mới ngay bây giờ</strong>
+                <p>Mỗi mã chỉ dùng một lần. Bộ mã cũ đã hết hiệu lực; các mã này sẽ không hiện lại sau khi rời trang.</p>
+                <ul>{codes.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
+              </div>}
+              {showRecoveryForm ? (
+                <form className="admin-form" onSubmit={handleRegenerate}>
+                  <label htmlFor="admin-current-password">Mật khẩu admin hiện tại
+                    <input id="admin-current-password" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" required disabled={submitting} />
+                  </label>
+                  <p className="admin-field-hint">Tạo bộ mã mới sẽ làm mất hiệu lực toàn bộ mã cũ.</p>
+                  <div className="admin-inline-actions">
+                    <button type="submit" className="admin-submit" disabled={submitting}>{submitting ? 'Đang tạo...' : 'Xác nhận tạo mã'}</button>
+                    <button type="button" className="admin-text-button" disabled={submitting} onClick={() => { setShowRecoveryForm(false); setCurrentPassword(''); }}>Hủy</button>
+                  </div>
+                </form>
+              ) : (
+                <button type="button" className="admin-outline-button" onClick={() => setShowRecoveryForm(true)}>Tạo bộ mã khôi phục mới</button>
+              )}
+            </section>
+          </aside>
+        </div>
+      </main>
     </div>
   );
 }
