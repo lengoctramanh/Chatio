@@ -35,6 +35,8 @@ import {
   updatePasswordHash,
 } from '../models/user.js';
 
+import { disconnectRevokedUserSockets } from '../realtime/socketServer.js';
+
 export const authRouter = Router();
 
 const INVALID_LOGIN_MESSAGE = 'Thông tin đăng nhập không chính xác';
@@ -208,6 +210,7 @@ authRouter.post('/logout', async (req, res) => {
   }
 
   await revokeSession(session.sessionId);
+  await disconnectRevokedUserSockets(req.app, session.user.id, session.sessionId);
 
   await writeAudit({
     actorUserId: session.user.id,
@@ -278,6 +281,7 @@ authRouter.post('/change-password', requireSession, requireCsrf, requireJsonBody
     );
   });
 
+  await disconnectRevokedUserSockets(req.app, req.user.id);
   clearSessionCookie(res);
 
   try {

@@ -756,3 +756,79 @@ test('Origin: WebSocket voi Origin khong duoc phep bi tu choi', async () => {
 
   assert.equal(rejected, true);
 });
+
+
+test('GAP05: refresh events reach members without joining conversation rooms', async () => {
+  const alice = await loginUser('gap05_alice');
+  const bob = await loginUser('gap05_bob');
+  const charlie = await loginUser('gap05_charlie');
+  const outsider = await loginUser('gap05_outsider');
+  const sBob = connectSocket(bob);
+  const sCharlie = connectSocket(charlie);
+  const sOutsider = connectSocket(outsider);
+  await Promise.all([waitConnect(sBob), waitConnect(sCharlie), waitConnect(sOutsider)]);
+  const outsiderEvents = [];
+  for (const event of ['conversation:created', 'conversation:updated', 'conversation:member_added', 'conversation:members_changed', 'message:created']) {
+    sOutsider.on(event, (payload) => outsiderEvents.push(payload));
+  }
+
+  const directEvent = waitForEvent(sBob, 'conversation:created');
+  const direct = await request(app).post('/api/conversations/direct')
+    .set('Cookie', alice.cookie).set('X-CSRF-Token', alice.csrf)
+    .send({ peerUserId: bob.id });
+  assert.equal(direct.status, 201);
+  const directId = direct.body.conversation.id;
+  assert.equal((await directEvent).conversationId, directId);
+
+  const update = waitForEvent(sBob, 'conversation:updated', (data) => data.conversationId === directId);
+  const msg = await request(app).post(`/api/conversations/${directId}/messages`)
+    .set('Cookie', alice.cookie).set('X-CSRF-Token', alice.csrf)
+    .send({ clientMsgId: randomUUID(), bodyText: 'GAP05 message' });
+  assert.equal(msg.status, 201);
+  const payload = await update;
+  assert.equal(payload.senderId, alice.id);
+  assert.equal(payload.message, undefined);
+
+  const groupEvent = waitForEvent(sBob, 'conversation:created');
+  const group = await request(app).post('/api/conversations/groups')
+    .set('Cookie', alice.cookie).set('X-CSRF-Token', alice.csrf)
+    .send({ name: 'GAP05 group', memberIds: [bob.id] });
+  assert.equal(group.status, 201);
+  const groupId = group.body.conversation.id;
+  assert.equal((await groupEvent).conversationId, groupId);
+
+  const added = waitForEvent(sCharlie, 'conversation:member_added');
+  const changed = waitForEvent(sBob, 'conversation:members_changed');
+  const add = await request(app).post(`/api/conversations/${groupId}/members`)
+    .set('Cookie', alice.cookie).set('X-CSRF-Token', alice.csrf)
+    .send({ userId: charlie.id });
+  assert.equal(add.status, 201);
+  assert.equal((await added).conversationId, groupId);
+  assert.equal((await changed).conversationId, groupId);
+
+  const removed = waitForEvent(sCharlie, 'conversation:removed');
+  const changedAgain = waitForEvent(sBob, 'conversation:members_changed');
+  const remove = await request(app).delete(`/api/conversations/${groupId}/members/${charlie.id}`)
+    .set('Cookie', alice.cookie).set('X-CSRF-Token', alice.csrf);
+  assert.equal(remove.status, 200);
+  assert.equal((await removed).conversationId, groupId);
+  assert.equal((await changedAgain).conversationId, groupId);
+  assert.deepEqual(outsiderEvents, []);
+});
+
+test('GAP06: logout disconnects only the revoked session', async () => {
+  const alice = await loginUser('gap06_alice');
+  const otherLogin = await request(app).post('/api/auth/login')
+    .send({ username: 'gap06_alice', password: PASSWORD });
+  assert.equal(otherLogin.status, 200);
+  const s1 = connectSocket(alice);
+  const s2 = connectSocket({ cookie: sessionCookieFrom(otherLogin) });
+  await Promise.all([waitConnect(s1), waitConnect(s2)]);
+
+  const disconnected = waitForEvent(s1, 'disconnect');
+  const logout = await request(app).post('/api/auth/logout')
+    .set('Cookie', alice.cookie).set('X-CSRF-Token', alice.csrf);
+  assert.equal(logout.status, 204);
+  assert.equal(await disconnected, 'io server disconnect');
+  assert.equal(s2.connected, true);
+});

@@ -18,7 +18,7 @@ import {
   removeGroupMember,
 } from '../services/groupConversations.js';
 import { sendTextMessage } from '../services/messageService.js';
-import { emitMessageCreated, kickUserFromConversationRoom } from '../realtime/socketServer.js';
+import { emitConversationEvent, emitMessageCreated, kickUserFromConversationRoom } from '../realtime/socketServer.js';
 
 export const conversationsRouter = Router();
 conversationsRouter.use(requireAuth);
@@ -48,6 +48,9 @@ conversationsRouter.post('/direct', requireCsrf, requireJsonBody, async (req, re
       throw badInput();
     }
     const result = await openDirectConversation(req.user.id, req.body.peerUserId);
+    if (result.created) {
+      await emitConversationEvent(req.app, result.conversation.id, 'conversation:created');
+    }
     return res.status(result.created ? 201 : 200).json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'open_direct');
@@ -68,6 +71,7 @@ conversationsRouter.post('/groups', requireCsrf, requireJsonBody, async (req, re
       },
       req.ip
     );
+    await emitConversationEvent(req.app, result.conversation.id, 'conversation:created');
     return res.status(201).json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'create_group');
@@ -127,6 +131,9 @@ conversationsRouter.post('/:id/members', requireCsrf, requireJsonBody, async (re
       throw badInput();
     }
     const result = await addGroupMember(req.user.id, req.params.id, req.body.userId, req.ip);
+    await emitConversationEvent(req.app, req.params.id, 'conversation:member_added',
+      { userId: req.body.userId }, { onlyUserId: req.body.userId });
+    await emitConversationEvent(req.app, req.params.id, 'conversation:members_changed');
     return res.status(201).json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'add_group_member');
@@ -142,6 +149,7 @@ conversationsRouter.delete('/:id/members/:userId', requireCsrf, async (req, res)
     } catch (kickErr) {
       console.error('Failed to kick user from conversation room after commit:', kickErr);
     }
+    await emitConversationEvent(req.app, req.params.id, 'conversation:members_changed');
     return res.json(result);
   } catch (error) {
     return respondToChatError(error, req, res, 'remove_group_member');

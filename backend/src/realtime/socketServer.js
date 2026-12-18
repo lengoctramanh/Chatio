@@ -4,7 +4,7 @@ import { writeAudit } from '../lib/audit.js';
 import { findActiveSession, getActiveSessionWithoutTouch } from '../lib/sessions.js';
 import { pool } from '../db/pool.js';
 import { ChatError, badInput, requireUuid } from '../services/chatErrors.js';
-import { authorizeGroupSend, assertCanViewConversation } from '../services/conversationPermissions.js';
+import { authorizeGroupSend, assertCanViewConversation, assertCanReadConversationContent } from '../services/conversationPermissions.js';
 import { sendTextMessage } from '../services/messageService.js';
 
 export const conversationRoom = (conversationId) => `conversation:${conversationId}`;
@@ -62,12 +62,75 @@ const formatSocketError = (error) => {
   return { code: 'INTERNAL_ERROR', message: 'Không thể hoàn tất yêu cầu', status: 500 };
 };
 
-export const disconnectRevokedUserSockets = async (target, userId) => {
-  const io = target?.get ? target.get('io') : target;
-  if (!io || !userId) return;
-  const sockets = await io.in(userRoom(userId)).fetchSockets();
-  for (const s of sockets) {
-    s.disconnect(true);
+const readSocketSession = async (socket) => {
+  const raw = socket.handshake?.headers?.cookie || socket.request?.headers?.cookie || '';
+  const token = parseCookies(raw)[config.session.cookieName];
+  return token ? getActiveSessionWithoutTouch(token) : null;
+};
+
+const disconnectInvalidSocket = (socket) => {
+  socket.emit('socket:error', {
+    code: 'UNAUTHENTICATED', status: 401,
+    message: 'Session expired or revoked',
+  });
+  socket.disconnect(true);
+};
+
+export const disconnectRevokedUserSockets = async (target, userId, sessionId = null) => {
+  try {
+    const io = target?.get ? target.get('io') : target;
+    if (!io || !userId) return;
+    const sockets = await io.in(userRoom(userId)).fetchSockets();
+    for (const s of sockets) {
+      if (sessionId && s.data.sessionId !== sessionId) continue;
+      if (sessionId) {
+        disconnectInvalidSocket(s);
+        continue;
+      }
+      // Do not disconnect a new, valid login made after revocation.
+      const session = await readSocketSession(s);
+      if (!session || session.user.mustChangePassword || session.user.status !== 'active') {
+        disconnectInvalidSocket(s);
+      }
+    }
+  } catch (error) {
+    console.error('[disconnectRevokedUserSockets] failed:', error.message);
+  }
+};
+
+// Send only a refresh signal to authenticated current members, even if they
+// have not joined the conversation room. The REST API remains the source of truth.
+export const emitConversationEvent = async (
+  target, conversationId, event, details = {}, { onlyUserId = null, messageCreatedAt = null } = {}
+) => {
+  try {
+    const io = target?.get ? target.get('io') : target;
+    if (!io || !conversationId) return;
+    const { rows } = await pool.query(
+      `SELECT m.user_id FROM conversation_members m
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.conversation_id = $1 AND m.left_at IS NULL AND c.status = 'active'`,
+      [conversationId]
+    );
+    const ids = rows.map((row) => row.user_id).filter((id) => !onlyUserId || id === onlyUserId);
+    if (!ids.length) return;
+    const sockets = await io.in(ids.map(userRoom)).fetchSockets();
+    for (const s of sockets) {
+      try {
+        const session = await readSocketSession(s);
+        if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
+          disconnectInvalidSocket(s);
+          continue;
+        }
+        if (!ids.includes(session.user.id)) continue;
+        await assertCanReadConversationContent(pool, conversationId, session.user.id, { messageCreatedAt });
+        s.emit(event, { ...details, conversationId });
+      } catch {
+        // Membership or session can change while an event is being dispatched.
+      }
+    }
+  } catch (error) {
+    console.error('[emitConversationEvent] failed:', error.message);
   }
 };
 
@@ -88,14 +151,16 @@ export const emitMessageCreated = async (target, message) => {
 
         if (!session || session.user.status !== 'active' || session.user.mustChangePassword) {
           s.leave(room);
-          s.disconnect(true);
+          disconnectInvalidSocket(s);
           continue;
         }
 
         s.data.user = session.user;
         s.data.sessionId = session.sessionId;
 
-        await assertCanViewConversation(pool, message.conversationId, session.user.id);
+        await assertCanReadConversationContent(pool, message.conversationId, session.user.id, {
+          messageCreatedAt: message.createdAt,
+        });
         s.emit('message:created', payload);
       } catch {
         try {
@@ -106,6 +171,10 @@ export const emitMessageCreated = async (target, message) => {
   } catch (err) {
     console.error('[emitMessageCreated] failed:', err);
   }
+  if (message?.conversationId) {
+    await emitConversationEvent(target, message.conversationId, 'conversation:updated',
+      { senderId: message.senderId }, { messageCreatedAt: message.createdAt });
+  }
 };
 
 export const kickUserFromConversationRoom = async (target, conversationId, userId) => {
@@ -115,6 +184,11 @@ export const kickUserFromConversationRoom = async (target, conversationId, userI
   const sockets = await io.in(userRoom(userId)).fetchSockets();
   for (const s of sockets) {
     s.leave(room);
+    const session = await readSocketSession(s);
+    if (!session || session.user.mustChangePassword || session.user.status !== 'active') {
+      disconnectInvalidSocket(s);
+      continue;
+    }
     s.emit('conversation:removed', { conversationId, userId });
   }
 };
@@ -164,6 +238,25 @@ export const attachSocketServer = (httpServer, app = null) => {
 
   io.on('connection', (socket) => {
     socket.join(userRoom(socket.data.user.id));
+
+    // A passive connection must not renew an idle session.
+    let checkingSession = false;
+    const sessionTimer = setInterval(async () => {
+      if (checkingSession || !socket.connected) return;
+      checkingSession = true;
+      try {
+        const session = await readSocketSession(socket);
+        if (socket.connected && (!session || session.user.mustChangePassword || session.user.status !== 'active')) {
+          disconnectInvalidSocket(socket);
+        }
+      } catch (error) {
+        console.error('[socket session check] failed:', error.message);
+      } finally {
+        checkingSession = false;
+      }
+    }, 30_000);
+    sessionTimer.unref?.();
+    socket.once('disconnect', () => clearInterval(sessionTimer));
 
     socket.on('conversation:join', async (payload, ack) => {
       try {

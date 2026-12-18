@@ -114,6 +114,7 @@ export const resetPassword = async ({
   recoveryCode,
   ip,
   emailMailer = mailer,
+  onSessionsRevoked = null,
 }) => {
   const tokenHash =
     typeof token === 'string' && RESET_TOKEN_PATTERN.test(token)
@@ -225,10 +226,16 @@ export const resetPassword = async ({
       ip,
     }, client);
 
-    return { status: 'success', email: user.email };
+    return { status: 'success', email: user.email, userId: user.id };
   });
 
   if (result.status !== 'success') return result;
+
+  try {
+    await onSessionsRevoked?.(result.userId);
+  } catch (error) {
+    console.error('[resetPassword] socket disconnect failed:', error.message);
+  }
 
   try {
     await emailMailer.sendMail({

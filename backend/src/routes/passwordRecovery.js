@@ -17,6 +17,8 @@ import {
   resetPassword,
 } from '../services/passwordRecovery.js';
 
+import { disconnectRevokedUserSockets } from '../realtime/socketServer.js';
+
 export const passwordRecoveryRouter = Router();
 
 passwordRecoveryRouter.post(
@@ -57,6 +59,7 @@ passwordRecoveryRouter.post(
       newPassword,
       recoveryCode,
       ip: req.ip,
+      onSessionsRevoked: (userId) => disconnectRevokedUserSockets(req.app, userId),
     });
 
     if (result.status === 'rate_limited') {
