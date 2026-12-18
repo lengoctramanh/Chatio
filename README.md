@@ -277,3 +277,19 @@ Tạo Pull Request vào `main`, gửi link PR và kết quả chạy thử cho m
 - [Express 5 installation](https://expressjs.com/en/guide/migrating-5/)
 - [Docker Compose Quickstart](https://docs.docker.com/compose/gettingstarted/)
 - [PostgreSQL Docker image](https://hub.docker.com/_/postgres)
+
+## Tài khoản Demo
+
+Dự án cung cấp 3 tài khoản mẫu phục vụ việc đăng nhập, trình diễn và kiểm thử các chức năng.
+
+| Vai trò | Username | Email | Mật khẩu |
+|---|---|---|---|
+| Quản trị viên | admin | n23dcat001@student.ptithcm.edu.vn | Admin12345678910 |
+| Người dùng | baoan | vobaoan123@gmail.com | Baoan12345678910 |
+| Người dùng | testfile_a418e2 | anbao110032@gmail.com | Baoan1234567891011 |
+
+### Lưu ý
+- Các tài khoản trên chỉ sử dụng cho mục đích demo và kiểm thử.
+- Dữ liệu tài khoản được khởi tạo từ file `backend/database/demo-users.sql`.
+- Không sử dụng các tài khoản này trong môi trường production.
+- Không sử dụng lại mật khẩu demo cho tài khoản cá nhân.
