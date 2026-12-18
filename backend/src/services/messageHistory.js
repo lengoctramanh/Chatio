@@ -1,6 +1,7 @@
 import { withTransaction } from '../db/pool.js';
 import { ChatError, badInput, requireUuid } from './chatErrors.js';
 import { assertCanReadConversationContent } from './conversationPermissions.js';
+import { publicAttachment } from './fileStorage.js';
 
 export const listConversationMessages = async ({
   conversationId,
@@ -80,6 +81,18 @@ export const listConversationMessages = async ({
     );
 
     const page = rows.slice(0, limit);
+    const byMessage = new Map();
+    if (page.length) {
+      const { rows: files } = await db.query(
+        `SELECT id, message_id, original_name, mime_type, size_bytes FROM files
+         WHERE conversation_id = $1 AND message_id = ANY($2::uuid[]) AND status = 'ready'
+         ORDER BY created_at, id`, [id, page.map((row) => row.id)]);
+      for (const file of files) {
+        const list = byMessage.get(file.message_id) || [];
+        list.push(publicAttachment(file));
+        byMessage.set(file.message_id, list);
+      }
+    }
     return {
       messages: page.map((row) => ({
         id: row.id,
@@ -88,6 +101,7 @@ export const listConversationMessages = async ({
         clientMsgId: row.client_msg_id,
         bodyText: row.body_text,
         createdAt: row.created_at,
+        ...(byMessage.has(row.id) ? { attachments: byMessage.get(row.id) } : {}),
       })),
       nextCursor: rows.length > limit ? page.at(-1).id : null,
     };

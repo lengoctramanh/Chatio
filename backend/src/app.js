@@ -9,6 +9,7 @@ import { emailRouter } from './routes/email.js';
 import { passwordRecoveryRouter } from './routes/passwordRecovery.js';
 import { conversationsRouter } from './routes/conversations.js';
 import { usersRouter } from './routes/users.js';
+import { filesRouter } from './routes/files.js';
 
 export const app = express();
 
@@ -49,6 +50,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/auth', emailRouter);
 app.use('/api/auth', passwordRecoveryRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api', filesRouter);
 app.use('/api/conversations', conversationsRouter);
 app.use('/api/users', usersRouter);
 
