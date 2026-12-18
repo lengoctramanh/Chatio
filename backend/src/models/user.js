@@ -4,7 +4,7 @@ export const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;
 export const ROLES = Object.freeze(['user', 'admin']);
 export const STATUSES = Object.freeze(['active', 'locked', 'disabled']);
 
-const PUBLIC_COLUMNS = `id, username, global_role, status, must_change_password, created_at, updated_at`;
+const PUBLIC_COLUMNS = `id, username, global_role, status, must_change_password, email, email_verified_at, created_at, updated_at`;
 
 export const toPublicUser = (row) => ({
   id: row.id,
@@ -12,6 +12,8 @@ export const toPublicUser = (row) => ({
   role: row.global_role,
   status: row.status,
   mustChangePassword: row.must_change_password,
+  email: row.email ?? null,
+  emailVerified: Boolean(row.email_verified_at),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
